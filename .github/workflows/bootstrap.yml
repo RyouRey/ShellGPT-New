@@ -210,12 +210,17 @@ jobs:
             echo "built=true" >> "$GITHUB_OUTPUT"
           fi
 
+      - name: Bungkus hasil build
+        if: always() && steps.collect.outputs.built == 'true'
+        # Nama .deb bisa berisi ':' (epoch versi), yang ditolak upload-artifact.
+        run: tar -cf shellgpt-build.tar out
+
       - name: Upload hasil build
         if: always() && steps.collect.outputs.built == 'true'
         uses: actions/upload-artifact@v4
         with:
           name: shellgpt-build
-          path: out/
+          path: shellgpt-build.tar
           retention-days: 7
           if-no-files-found: error
 
@@ -243,7 +248,9 @@ jobs:
         uses: actions/download-artifact@v4
         with:
           name: shellgpt-build
-          path: out
+
+      - name: Buka hasil build
+        run: tar -xf shellgpt-build.tar && ls out
 
       - name: Impor kunci privat
         id: key

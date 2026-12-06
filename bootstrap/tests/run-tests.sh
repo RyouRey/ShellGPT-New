@@ -80,12 +80,13 @@ mkdeb() { # nama versi arsitektur
   dpkg-deb --root-owner-group --build "$d" "$4/${1}_${2}_$3.deb" >/dev/null
 }
 mkdir -p "$T/d1" "$T/d2"
-mkdeb bash 5.2 aarch64 "$T/d1"; mkdeb python 3.12 aarch64 "$T/d1"; mkdeb libllvm 19 aarch64 "$T/d1"
+mkdeb bash 5.2 aarch64 "$T/d1"; mkdeb python 3.12 aarch64 "$T/d1"; mkdeb libllvm 19 aarch64 "$T/d1"; mkdeb cajava 1:2026.12 all "$T/d1"
 cp "$tp/repo.json" "$T/repo.json"
 python3 -I "$ROOT/scripts/update-repo.py" --site "$T/site" --debs "$T/d1" --repo-json "$T/repo.json" \
   --sign-key "$FPR" --public-key "$T/pub.gpg" > "$T/u1.log" 2>&1 || { cat "$T/u1.log"; die update1; }
 R=$T/site/termux-main/dists/stable
-[ "$(grep -c '^Package:' "$R/main/binary-aarch64/Packages")" = 3 ] && pass "3 paket di indeks"
+[ "$(grep -c '^Package:' "$R/main/binary-aarch64/Packages")" = 4 ] && pass "4 paket di indeks"
+grep -q '^Filename: .*/cajava_2026.12_all.deb$' "$R/main/binary-aarch64/Packages" && grep -q '^Version: 1:2026.12$' "$R/main/binary-aarch64/Packages" && pass "epoch tidak ikut nama file, tetap di Version"
 gpgv --keyring "$T/pub.gpg" "$R/InRelease" 2>/dev/null && gpgv --keyring "$T/pub.gpg" "$R/Release.gpg" "$R/Release" 2>/dev/null && pass "tanda tangan valid"
 [ -f "$T/site/termux-root/dists/root/Release" ] && [ -f "$T/site/termux-x11/dists/x11/InRelease" ] && pass "channel kosong punya indeks"
 # Hash di Release cocok dengan file.
@@ -141,6 +142,11 @@ line="deb $BASE/termux-main stable main"
 python3 -I "$ROOT/scripts/postprocess-bootstrap.py" --input "$T/in.zip" --output "$T/out/bootstrap-aarch64.zip" \
   --package "$PKG" --sources-line "$line" --key "$T/pub.gpg" > "$T/pp.log" 2>&1 || { cat "$T/pp.log"; die postprocess; }
 unzip -p "$T/out/bootstrap-aarch64.zip" etc/apt/sources.list | grep -qx "$line" && pass "sources.list"
+# Beda garis miring saja: sources.list tidak diubah (file konfigurasi dpkg).
+echo "deb $BASE/termux-main/ stable main" > "$b/etc/apt/sources.list"; rm "$T/in.zip"; ( cd "$b" && zip -qr "$T/in.zip" . )
+python3 -I "$ROOT/scripts/postprocess-bootstrap.py" --input "$T/in.zip" --output "$T/out2/bootstrap-aarch64.zip" --package "$PKG" \
+  --sources-line "$line" --key "$T/pub.gpg" >/dev/null 2>&1
+unzip -p "$T/out2/bootstrap-aarch64.zip" etc/apt/sources.list | grep -qx "deb $BASE/termux-main/ stable main" && pass "sources.list beda '/' dibiarkan"
 unzip -p "$T/out/bootstrap-aarch64.zip" etc/apt/sources.list.d/x11.list | grep -q '^# deb' && pass "sources.list.d dikomentari"
 unzip -p "$T/out/bootstrap-aarch64.zip" etc/profile.d/shellgpt.sh | grep -q TERMUX_PKG_NO_MIRROR_SELECT=1 && pass "profile.d"
 ( cd "$T/out" && sha256sum -c --quiet bootstrap-aarch64.zip.sha256 ) && pass "sha256"

@@ -20,6 +20,7 @@ import hashlib
 import json
 import lzma
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -84,7 +85,8 @@ def add_debs(channel: Path, comp: str, debs: list) -> list:
             old.unlink()
         dest = pool_dir(channel, comp, pkg)
         dest.mkdir(parents=True, exist_ok=True)
-        shutil.copy2(deb, dest / deb.name)
+        # Seperti Debian, epoch ("1:") tidak ikut di nama file: ':' bermasalah di URL dan sistem file.
+        shutil.copy2(deb, dest / re.sub(r"_\d+:", "_", deb.name))
         print(f"  + {pkg} {ver} ({arch})")
     return skipped
 

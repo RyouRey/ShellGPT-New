@@ -80,8 +80,14 @@ def main() -> None:
     replace = {}
     want = a.sources_line.strip() + "\n"
     current = src.read("etc/apt/sources.list").decode() if "etc/apt/sources.list" in entries else ""
+    def norm(line: str) -> str:
+        parts = line.split()
+        if len(parts) >= 2:
+            parts[1] = parts[1].rstrip("/")
+        return " ".join(parts)
+
     active = [l.strip() for l in current.splitlines() if l.strip() and not l.lstrip().startswith("#")]
-    if active != [want.strip()]:
+    if [norm(l) for l in active] != [norm(want)]:
         warn(f"sources.list diganti (sebelumnya: {active})")
         replace["etc/apt/sources.list"] = ("# Repo paket ShellGPT\n" + want).encode()
 
