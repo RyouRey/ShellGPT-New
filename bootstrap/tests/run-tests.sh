@@ -17,6 +17,7 @@ echo "[2] prepare-termux-packages.sh"
 tp=$T/tp; mkdir -p "$tp"/{scripts,packages/{termux-keyring,termux-tools,command-not-found,apt,bash},x11-packages,root-packages}
 touch "$tp/build-package.sh"
 mkdir -p "$tp/scripts/build"; printf 'termux_download() {\n\treturn 1\n}\n' > "$tp/scripts/build/termux_download.sh"
+printf '\tzip -r9 "${BOOTSTRAP_TMPDIR}/bootstrap-${1}.zip" ./*\n\tmv -f "${BOOTSTRAP_TMPDIR}/bootstrap-${1}.zip" "$TERMUX_PACKAGES_DIRECTORY/"\n' > "$tp/scripts/build-bootstraps.sh"
 cat > "$tp/scripts/properties.sh" <<'P'
 TERMUX_APP__PACKAGE_NAME="com.termux"
 TERMUX_APP__DATA_DIR="/data/data/$TERMUX_APP__PACKAGE_NAME"
@@ -60,6 +61,7 @@ cmp -s "$tp/shellgpt/shellgpt.gpg" "$T/pub.gpg" && [ -x "$tp/shellgpt/in-contain
 grep -q SHELLGPT-DOWNLOAD-FALLBACK "$tp/scripts/build/termux_download.sh" \
   && [ "$(grep -c SHELLGPT-DOWNLOAD-FALLBACK "$tp/scripts/build/termux_download.sh")" = 1 ] \
   && ( . "$tp/scripts/build/termux_download.sh"; declare -F termux_download_shellgpt_orig >/dev/null ) && pass "mirror cadangan unduhan"
+grep -qF '"$TERMUX_PACKAGES_DIRECTORY/output/"' "$tp/scripts/build-bootstraps.sh" && pass "ZIP bootstrap ke output/"
 # Hook command-not-found: 404 dianggap kosong (pola baris asli generate-db.js v3.5.0).
 ( s=$T/cnf; mkdir -p "$s"
   printf '  if (!response.ok) {\n    throw new Error(`${url} returned ${response.status}`);\n  }\n' > "$s/generate-db.js"

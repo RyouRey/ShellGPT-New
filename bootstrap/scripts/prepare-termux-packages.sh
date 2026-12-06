@@ -97,6 +97,19 @@ add_hook packages/termux-tools termux_step_post_massage '	local f
 		sed -i -E "s#https://packages(-cf)?\.termux\.(dev|org)/apt/#'"$BASE"'/#g" "$f"
 	done'
 
+# build-bootstraps.sh menaruh ZIP di root termux-packages, tetapi profil AppArmor container
+# hanya mengizinkan tulis ke output/. Arahkan ZIP ke output/.
+BB=scripts/build-bootstraps.sh
+[ -f "$BB" ] || fail "$BB tidak ada"
+old='mv -f "${BOOTSTRAP_TMPDIR}/bootstrap-${1}.zip" "$TERMUX_PACKAGES_DIRECTORY/"'
+new='mv -f "${BOOTSTRAP_TMPDIR}/bootstrap-${1}.zip" "$TERMUX_PACKAGES_DIRECTORY/output/"'
+if ! grep -qF "$new" "$BB"; then
+  [ "$(grep -cF "$old" "$BB")" = 1 ] || fail "baris pemindahan ZIP di $BB berubah"
+  sed -i 's#"$TERMUX_PACKAGES_DIRECTORY/"$#"$TERMUX_PACKAGES_DIRECTORY/output/"#' "$BB"
+  grep -qF "$new" "$BB" || fail "gagal mengarahkan ZIP bootstrap ke output/"
+  echo "ZIP bootstrap diarahkan ke output/: $BB"
+fi
+
 # Mirror cadangan untuk unduhan source (nano-editor.org, ftp.gnu.org, savannah).
 D=scripts/build/termux_download.sh
 [ -f "$D" ] || fail "$D tidak ada"
