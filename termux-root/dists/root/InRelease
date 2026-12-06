@@ -5,7 +5,7 @@ Origin: ShellGPT
 Label: ShellGPT
 Suite: root
 Codename: root
-Date: Sun, 06 Dec 2026 22:31:10 GMT
+Date: Sun, 06 Dec 2026 22:36:52 GMT
 Architectures: aarch64
 Components: stable
 Description: ShellGPT termux-root
@@ -26,17 +26,17 @@ SHA256:
  0040f94d11d0039505328a90b2ff48968db873e9e7967307631bf40ef5679275           32 stable/binary-aarch64/Packages.xz
 -----BEGIN PGP SIGNATURE-----
 
-iQIzBAEBCAAdFiEEsSnjUwHn97CH9Chf71gzX1FOJnkFAmsV4i4ACgkQ71gzX1FO
-JnksXA/+MsnIvrqePu4OpfXF4GeQsgXy8nIBPZOp3fNS1ZQBGL7A/EDWJvklMyXk
-nsw+QWggy2YqXzFVTitMSFGv3aLZkwN/m93/UMS+J+rOi3BgqesS5sCMwH7gUpzc
-QoqIApqjjQSSmXQ58yZkQokIQy5NuGKlOQDCs+4NlYyOOMu6esp5xVtycPj+pnqO
-AnZqAd6TDt5U/nO5nHEnJImkF48P51MQIgBQ35Wbm/1msTYjXRlvWC7z9zusX8Cr
-6M1aBcTFdI/qcEc9a7q9z97H3+oYZR29TWhFAsM6LTGMz1SbjRQld4lC6CaDTbsm
-Dx9Oz8uOeQCP62X/ofNoKednffHDFYqq4VaMwDOrMNWRu4lXVKpyGBJiGYiZIzzT
-pofDvf9m4ovWRtfQKQLIl39nsvVHEXyNq48XepWApuI4ThKU/cZZWRvvfoDjqfDC
-U+kSU07oDMffXxsK6ZDJO7tcgap2viFy0hhMdRMC5jObsCzAKakUedjvNkpkfG12
-0h3lm188Nwc/fy6/bFoRUkRWwsIhZc+mcw3O4Yv7XDgibBqpykiI+gOULQawnUaD
-sh2h2zPWzdod+x2J9uvldaLDV8lEv2kqW9IFUbAh1Ql3F6KpuawpTpZHi6G7v0mV
-Yfn4gw3B6ZCUW1I2fKPqkXieQJqEfbBKG0kUr8zloZy7Fpuk84s=
-=M3k+
+iQIzBAEBCAAdFiEEsSnjUwHn97CH9Chf71gzX1FOJnkFAmsV44QACgkQ71gzX1FO
+Jnlb8A//a9HyrgQAeYcAsOGlmriQ1cWD5iMoqttkaYc7NIkHgLiAv6qxUZaAt9Iu
+qvz5jDUWE/scm7oIH7fvXtAj/YMXD34mQ5zU2PpDP+PjbJBclbOzf3H4rEZ2npIj
+PfAxbxlgm6MhxLQXElXrfJ5W29EswcKsEZO4eY1ghMEKeGydxpyih2lJYIWjqI4K
+K9ENSHt6Yk7fB5EMlyQClb5Qv/gW0PW+y2fqwP7f3JCJzcXrJ5JEgaCyFSA4UijQ
+teanYjIHHkoZdiW+D/WxzXYphXftqToIVxSsILxwsHqZy+41sMpbuYGNda9x7IWI
+zhic7AtExFQEtz8mCzbPywp/nnoalTCa3jAACWSZHhdRRoPGxWnUNwj4Rshh6HCL
+P5XuYbyaRjQuOpArWXxLSMeD65QpokEZoSx4v6y1icNFQJcaVDq3zQZxhDI/OYLZ
+ZuHcoXHuNuorl3q+2rnHw/6f6VD0eaKHGI5rb6GXssRl2gPZTn55+9SBkv2FUwfe
+fyrh2KUhayaX1kTL9kdSnHSdkRgxszbjPyzf0DeSMKY1/SeQW84LTaHFkQGuaeV0
+gZ/GyGXeFsFjkCQAPf9hCM0zNaaK09PFwyyC177v0LmPY3jcYzZAw9AAUwoFZ53J
+ggHDHY4XD2Fvum3l1W66SedFmsJdzxuQJXjcROg4X+UBC6VJvNs=
+=adwm
 -----END PGP SIGNATURE-----
