@@ -133,6 +133,8 @@ jobs:
           ADD: ${{ steps.cfg.outputs.add }}
         run: |
           set -euo pipefail
+          # Container berjalan sebagai user lain; build-bootstraps.sh menaruh ZIP di root termux-packages.
+          chmod a+rwx .
           extra=()
           [ -n "$ADD" ] && extra=(--add "$ADD")
           echo "Bootstrap $ARCH ${ADD:++ $ADD}"
@@ -195,6 +197,16 @@ jobs:
           if [ "$MODE" = bootstrap ]; then
             [ "$n" -gt 0 ] || { echo "::error::Tidak ada .deb yang dihasilkan"; exit 1; }
             zip=$(find termux-packages -path '*/.git' -prune -o -name "bootstrap-$ARCH.zip" -print -quit)
+            if [ -z "$zip" ]; then
+              # Cadangan: ZIP tertinggal di dalam container builder.
+              c=$(docker ps -aq --filter name=termux-package-builder | head -n 1)
+              inner=$( [ -n "$c" ] && docker exec "$c" find / -xdev -name "bootstrap-$ARCH.zip" 2>/dev/null | head -n 1 || true)
+              if [ -n "$inner" ]; then
+                echo "ZIP diambil dari container: $inner"
+                docker cp "$c:$inner" "bootstrap-$ARCH.zip"
+                zip="bootstrap-$ARCH.zip"
+              fi
+            fi
             [ -n "$zip" ] || { echo "::error::bootstrap-$ARCH.zip tidak ditemukan"; exit 1; }
             line=$(jq -r '.packages | "deb \(.url) \(.distribution) \(.component)"' out/repo.json)
             python3 -I shellgpt/bootstrap/scripts/postprocess-bootstrap.py --input "$zip" \
