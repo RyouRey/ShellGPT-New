@@ -49,7 +49,7 @@ internal val Muted = Color(0xFF9A9A9A)
 internal val Accent = Color(0xFF4FD1A5)
 
 @Composable
-fun ChatScreen(vm: ChatViewModel = viewModel()) {
+fun ChatScreen(onOpenTerminal: () -> Unit = {}, vm: ChatViewModel = viewModel()) {
     val state by vm.state.collectAsStateWithLifecycle()
     val activity = LocalContext.current as? Activity
     var draft by rememberSaveable { mutableStateOf("") }
@@ -76,7 +76,7 @@ fun ChatScreen(vm: ChatViewModel = viewModel()) {
         enter = slideInHorizontally { -it },
         exit = slideOutHorizontally { -it }
     ) {
-        Drawer(state, vm, onClose = { drawer = false })
+        Drawer(state, vm, onClose = { drawer = false }, onOpenTerminal = onOpenTerminal)
     }
     }
 }

@@ -8,3 +8,4 @@ local.properties
 shellgpt-private.asc
 *.asc
 __pycache__/
+bootstrap/bootstrap-aarch64.zip

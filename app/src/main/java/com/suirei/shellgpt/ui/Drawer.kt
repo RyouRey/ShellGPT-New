@@ -40,7 +40,7 @@ import java.util.Calendar
 
 /** Menu samping layar penuh. */
 @Composable
-fun Drawer(state: ChatState, vm: ChatViewModel, onClose: () -> Unit) {
+fun Drawer(state: ChatState, vm: ChatViewModel, onClose: () -> Unit, onOpenTerminal: () -> Unit) {
     val groups = remember(state.conversations) { groupByDate(state.conversations.filter { it.messages.isNotEmpty() }) }
 
     Box(Modifier.fillMaxSize().background(Bg).safeDrawingPadding()) {
@@ -52,10 +52,10 @@ fun Drawer(state: ChatState, vm: ChatViewModel, onClose: () -> Unit) {
             item { Spacer(Modifier.height(12.dp)); SettingsCard(state, vm) }
             item {
                 Spacer(Modifier.height(12.dp))
-                // Tombol menu ini belum punya fungsi.
+                // Pustaka, Proyek, dan Plugin belum punya fungsi.
                 DrawerItem(Icons.AutoMirrored.Outlined.LibraryBooks, "Pustaka") {}
                 DrawerItem(Icons.Outlined.Folder, "Proyek") {}
-                DrawerItem(Icons.Outlined.Terminal, "Terminal") {}
+                DrawerItem(Icons.Outlined.Terminal, "Terminal") { onClose(); onOpenTerminal() }
                 DrawerItem(Icons.Outlined.Extension, "Plugin") {}
                 HorizontalDivider(Modifier.padding(vertical = 12.dp), color = Line)
             }
