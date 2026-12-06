@@ -129,3 +129,36 @@ You describe what needs to be done. The AI determines how to do it, operates the
 **An AI that can use a local computing environment.**
 
 </div>
+
+---
+
+## Current status
+
+| Part | Status |
+|---|---|
+| Chat with ChatGPT (Sign in with ChatGPT, streaming, chat history, model picker) | Implemented, tested on device |
+| Termux bootstrap for `com.suirei.shellgpt` | Build workflow written; first build in progress |
+| ShellGPT apt repository (GitHub Pages, GPG-signed) | Published after the first successful build |
+| Internal Termux runtime inside the app | Not implemented yet |
+| AI command execution (Execution Controller) | Not implemented yet |
+
+The sections above describe the intended product. This table describes what exists today.
+
+## Repository layout
+
+| Path | Contents |
+|---|---|
+| [`app/`](app/) | Android app (Kotlin, Jetpack Compose) |
+| [`bootstrap/`](bootstrap/README.md) | Scripts that build the Termux bootstrap and the ShellGPT apt repository |
+| [`.github/workflows/bootstrap.yml`](.github/workflows/bootstrap.yml) | GitHub Actions workflow for the bootstrap and packages |
+| [`ShellGPT-Design-and-Intentions.md`](ShellGPT-Design-and-Intentions.md) | Design notes and intentions |
+
+## Building the app
+
+1. Open the repository root in Code On The Go or Android Studio.
+2. Sync Gradle.
+3. Run `:app:assembleDebug`.
+
+Requirements: Android 8.0+ (minSdk 26). The Gradle wrapper script (`gradlew`) is not included; use the IDE's Gradle.
+
+For the Termux bootstrap and package repository, see [`bootstrap/README.md`](bootstrap/README.md).
