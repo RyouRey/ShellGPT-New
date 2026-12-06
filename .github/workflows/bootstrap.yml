@@ -150,7 +150,7 @@ jobs:
         env:
           ARCH: ${{ steps.cfg.outputs.arch }}
         run: |
-          set -uo pipefail
+          set +e -uo pipefail
           deadline=$(( JOB_START + BUILD_BUDGET_MINUTES * 60 ))
           : > ../attempted.txt; : > ../failed.txt
           while read -r pkg; do
@@ -162,8 +162,9 @@ jobs:
             echo "$pkg" >> ../attempted.txt
             echo "::group::$pkg (sisa waktu $(( left / 60 )) menit)"
             # -I: dependensi yang sudah terbit di repo ShellGPT diunduh, sisanya dibangun.
-            timeout "$left" ./scripts/run-docker.sh ./shellgpt/in-container.sh ./build-package.sh -I -a "$ARCH" "$pkg" </dev/null
-            rc=$?
+            # Shell step memakai bash -e: tangkap exit code supaya satu paket gagal tidak menghentikan loop.
+            rc=0
+            timeout "$left" ./scripts/run-docker.sh ./shellgpt/in-container.sh ./build-package.sh -I -a "$ARCH" "$pkg" </dev/null || rc=$?
             echo "::endgroup::"
             if [ "$rc" -eq 124 ] && [ "$left" -lt $(( BUILD_BUDGET_MINUTES * 60 - 900 )) ]; then
               # Terpotong batas waktu padahal tidak mendapat waktu penuh: ulangi di awal run berikutnya.
