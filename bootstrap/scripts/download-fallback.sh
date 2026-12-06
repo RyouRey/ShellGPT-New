@@ -2,6 +2,7 @@
 # Ditambahkan ke akhir scripts/build/termux_download.sh oleh prepare-termux-packages.sh.
 # Bila URL asli gagal, mirror dicoba dengan checksum SHA-256 yang SAMA, jadi file
 # yang berbeda tetap ditolak. Unduhan tanpa checksum tidak dialihkan.
+# Setelah itu, URL asli dicoba lagi dengan jeda (gangguan jaringan sementara, mis. git.kernel.org).
 
 shellgpt_mirrors() {
 	local url="$1" rest
@@ -30,6 +31,12 @@ if ! declare -F termux_download_shellgpt_orig >/dev/null; then
 				termux_download_shellgpt_orig "$alt" "$2" "$checksum" && return 0
 			done
 		fi
+		local wait
+		for wait in ${SHELLGPT_DOWNLOAD_RETRY_WAITS-60 180}; do
+			echo "ShellGPT: unduhan $1 gagal, dicoba lagi dalam $wait detik"
+			sleep "$wait"
+			termux_download_shellgpt_orig "$@" && return 0
+		done
 		return "$rc"
 	}
 fi

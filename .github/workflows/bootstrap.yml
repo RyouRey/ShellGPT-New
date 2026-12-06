@@ -136,7 +136,13 @@ jobs:
           extra=()
           [ -n "$ADD" ] && extra=(--add "$ADD")
           echo "Bootstrap $ARCH ${ADD:++ $ADD}"
-          ./scripts/run-docker.sh ./shellgpt/in-container.sh ./scripts/build-bootstraps.sh --architectures "$ARCH" "${extra[@]}" </dev/null
+          build() { ./scripts/run-docker.sh ./shellgpt/in-container.sh ./scripts/build-bootstraps.sh --architectures "$ARCH" "${extra[@]}" </dev/null; }
+          if ! build; then
+            # Paket yang sudah jadi ditandai di container, jadi percobaan kedua lanjut dari yang gagal.
+            echo "::warning::Build bootstrap gagal; diulang sekali dalam 2 menit (mis. gangguan unduhan)."
+            sleep 120
+            build
+          fi
 
       - name: Build paket
         if: inputs.mode == 'packages' && steps.pkgs.outputs.count != '0'
