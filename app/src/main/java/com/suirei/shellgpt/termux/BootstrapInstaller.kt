@@ -2,6 +2,8 @@ package com.suirei.shellgpt.termux
 
 import android.content.Context
 import android.os.Build
+import android.system.ErrnoException
+import android.system.Os
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -76,13 +78,14 @@ class BootstrapInstaller(context: Context, private val env: TermuxEnvironment) {
     }
 
     private fun install(expected: String) {
-        log.writeText("")
         check("arm64-v8a" in Build.SUPPORTED_ABIS) {
             "Bootstrap ini untuk ARM64; perangkat: ${Build.SUPPORTED_ABIS.joinToString()}"
         }
-        check(env.filesDir.canonicalPath == File(env.expectedFilesPath).canonicalPath) {
-            "Termux hanya bisa dipasang di pengguna utama Android (${env.filesDir.path} bukan ${env.expectedFilesPath})"
+        check(sameDirectory(env.appFilesDir, env.filesDir)) {
+            "Termux hanya bisa dipasang di pengguna utama Android: ${env.appFilesDir.path} " +
+                "bukan folder yang sama dengan ${env.expectedFilesPath}"
         }
+        log.writeText("")
 
         step("Memeriksa SHA-256 bootstrap")
         val actual = app.assets.open(ZIP_ASSET).use { BootstrapExtractor.sha256(it.buffered()) }
@@ -123,6 +126,18 @@ class BootstrapInstaller(context: Context, private val env: TermuxEnvironment) {
         tmpMarker.writeText(expected)
         Files.move(tmpMarker.toPath(), marker.toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
         log.appendText("[*] Selesai\n")
+    }
+
+    /**
+     * /data/data dan /data/user/0 adalah folder yang sama untuk pengguna utama, tetapi teks
+     * path-nya berbeda (bind mount, bukan symlink). Bandingkan device dan inode-nya.
+     */
+    private fun sameDirectory(a: File, b: File): Boolean = try {
+        val x = Os.stat(a.path)
+        val y = Os.stat(b.path)
+        x.st_dev == y.st_dev && x.st_ino == y.st_ino
+    } catch (e: ErrnoException) {
+        false
     }
 
     /** apt tanpa pertanyaan: perintah dijalankan tanpa terminal interaktif. */

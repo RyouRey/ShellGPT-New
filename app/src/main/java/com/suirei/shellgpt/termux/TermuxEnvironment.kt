@@ -10,8 +10,14 @@ import java.io.File
 class TermuxEnvironment(context: Context) {
     private val app = context.applicationContext
     val packageName: String = app.packageName
-    val filesDir: File = app.filesDir
+    /** Path files dari Android (biasanya /data/user/0/<package>/files). */
+    val appFilesDir: File = app.filesDir
     val expectedFilesPath = "/data/data/$packageName/files"
+    /**
+     * Semua path Termux memakai bentuk /data/data/..., sama dengan yang tertanam di bootstrap
+     * (seperti aplikasi Termux). Untuk pengguna utama, ini folder yang sama dengan [appFilesDir].
+     */
+    val filesDir = File(expectedFilesPath)
     val prefix = File(filesDir, "usr")
     val home = File(filesDir, "home")
     val tmp = File(prefix, "tmp")
