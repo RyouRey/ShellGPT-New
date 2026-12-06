@@ -4,12 +4,12 @@ on:
   workflow_dispatch:
     inputs:
       mode:
-        description: "bootstrap = bootstrap + paket dasarnya; packages = paket tertentu"
+        description: "bootstrap = bootstrap paket dasar; packages = paket untuk repo apt"
         type: choice
         options: [bootstrap, packages]
         default: bootstrap
       packages:
-        description: "Mode packages: nama paket dipisah spasi, atau @list untuk packages.txt"
+        description: "Mode packages: nama paket dipisah spasi, @list (packages.txt), atau @all"
         default: "@list"
       bootstrap_add:
         description: "Mode bootstrap: paket tambahan dipisah koma (kosong = config.env)"
@@ -18,16 +18,25 @@ on:
         description: "Branch, tag, atau commit termux-packages"
         default: master
       force:
-        description: "Bangun ulang walau paket sudah ada di repo"
+        description: "Bangun ulang walau paket sudah ada di repo atau pernah gagal"
         type: boolean
         default: false
+      auto_continue:
+        description: "Mode packages: otomatis jalankan run berikutnya bila daftar belum habis"
+        type: boolean
+        default: true
 
 permissions:
   contents: write
+  actions: write
 
 concurrency:
   group: shellgpt-packages
   cancel-in-progress: false
+
+env:
+  # Batas waktu membangun paket per run (menit). Sisa waktu job dipakai untuk mengumpulkan hasil.
+  BUILD_BUDGET_MINUTES: 300
 
 jobs:
   build:
@@ -35,9 +44,15 @@ jobs:
     timeout-minutes: 350
     outputs:
       built: ${{ steps.collect.outputs.built }}
+      remaining: ${{ steps.collect.outputs.remaining }}
+      commit: ${{ steps.prep.outputs.commit }}
+      site: ${{ steps.cfg.outputs.site }}
     env:
       MODE: ${{ inputs.mode }}
     steps:
+      - name: Catat waktu mulai
+        run: echo "JOB_START=$(date +%s)" >> "$GITHUB_ENV"
+
       - name: Kosongkan ruang disk
         run: |
           df -h /
@@ -45,7 +60,7 @@ jobs:
           sudo docker image prune -af >/dev/null || true
           df -h /
 
-      - name: Checkout ShellGPT packages
+      - name: Checkout ShellGPT
         uses: actions/checkout@v4
         with:
           path: shellgpt
@@ -64,6 +79,7 @@ jobs:
           add="${ADD_INPUT:-$BOOTSTRAP_ADD}"
           {
             echo "base=$base"
+            echo "site=$base"
             echo "app=$APP_PACKAGE"
             echo "arch=$ARCH"
             echo "add=$add"
@@ -71,7 +87,7 @@ jobs:
           echo "Repo apt   : $base"
           echo "Package    : $APP_PACKAGE"
           test -s shellgpt/bootstrap/keys/shellgpt.gpg || {
-            echo "::error::keys/shellgpt.gpg belum ada. Jalankan scripts/create-gpg-key.sh (lihat README)."
+            echo "::error::bootstrap/keys/shellgpt.gpg belum ada. Jalankan bootstrap/scripts/create-gpg-key.sh."
             exit 1
           }
 
@@ -83,9 +99,12 @@ jobs:
           path: termux-packages
 
       - name: Siapkan termux-packages
+        id: prep
         run: |
           set -euo pipefail
-          git -C termux-packages rev-parse HEAD | tee termux-packages-commit.txt
+          commit=$(git -C termux-packages rev-parse HEAD)
+          echo "$commit" | tee termux-packages-commit.txt
+          echo "commit=$commit" >> "$GITHUB_OUTPUT"
           shellgpt/bootstrap/scripts/prepare-termux-packages.sh termux-packages \
             "${{ steps.cfg.outputs.app }}" "${{ steps.cfg.outputs.base }}" shellgpt/bootstrap/keys/shellgpt.gpg
           rj=termux-packages/repo.json; [ -f "$rj" ] || rj=termux-packages/scripts/repo.json
@@ -101,62 +120,98 @@ jobs:
           set -euo pipefail
           args=()
           [ "$FORCE" = true ] && args+=(--force)
-          python3 -I shellgpt/bootstrap/scripts/select-packages.py --input "$PKG_INPUT" --list shellgpt/bootstrap/packages.txt \
-            --termux-packages termux-packages --repo-json "$REPO_JSON" --arch "${{ steps.cfg.outputs.arch }}" "${args[@]}"
+          python3 -I shellgpt/bootstrap/scripts/select-packages.py --input "$PKG_INPUT" \
+            --list shellgpt/bootstrap/packages.txt --termux-packages termux-packages --repo-json "$REPO_JSON" \
+            --site-url "${{ steps.cfg.outputs.site }}" --arch "${{ steps.cfg.outputs.arch }}" \
+            --output todo.txt "${args[@]}"
 
-      - name: Build
-        if: inputs.mode == 'bootstrap' || steps.pkgs.outputs.list != ''
+      - name: Build bootstrap
+        if: inputs.mode == 'bootstrap'
         working-directory: termux-packages
         env:
           ARCH: ${{ steps.cfg.outputs.arch }}
           ADD: ${{ steps.cfg.outputs.add }}
-          PKGS: ${{ steps.pkgs.outputs.list }}
         run: |
           set -euo pipefail
-          if [ "$MODE" = bootstrap ]; then
-            extra=()
-            [ -n "$ADD" ] && extra=(--add "$ADD")
-            echo "Bootstrap $ARCH ${ADD:++ $ADD}"
-            ./scripts/run-docker.sh ./shellgpt/in-container.sh ./scripts/build-bootstraps.sh --architectures "$ARCH" "${extra[@]}"
-          else
-            echo "Paket: $PKGS"
-            # -I: dependensi yang sudah ada di repo ShellGPT diunduh, sisanya dibangun.
-            # shellcheck disable=SC2086
-            ./scripts/run-docker.sh ./shellgpt/in-container.sh ./build-package.sh -I -a "$ARCH" $PKGS
-          fi
+          extra=()
+          [ -n "$ADD" ] && extra=(--add "$ADD")
+          echo "Bootstrap $ARCH ${ADD:++ $ADD}"
+          ./scripts/run-docker.sh ./shellgpt/in-container.sh ./scripts/build-bootstraps.sh --architectures "$ARCH" "${extra[@]}" </dev/null
+
+      - name: Build paket
+        if: inputs.mode == 'packages' && steps.pkgs.outputs.count != '0'
+        working-directory: termux-packages
+        env:
+          ARCH: ${{ steps.cfg.outputs.arch }}
+        run: |
+          set -uo pipefail
+          deadline=$(( JOB_START + BUILD_BUDGET_MINUTES * 60 ))
+          : > ../attempted.txt; : > ../failed.txt
+          while read -r pkg; do
+            left=$(( deadline - $(date +%s) ))
+            if [ "$left" -lt 600 ]; then
+              echo "Batas waktu run tercapai; sisa paket dilanjutkan run berikutnya."
+              break
+            fi
+            echo "$pkg" >> ../attempted.txt
+            echo "::group::$pkg (sisa waktu $(( left / 60 )) menit)"
+            # -I: dependensi yang sudah terbit di repo ShellGPT diunduh, sisanya dibangun.
+            timeout "$left" ./scripts/run-docker.sh ./shellgpt/in-container.sh ./build-package.sh -I -a "$ARCH" "$pkg" </dev/null
+            rc=$?
+            echo "::endgroup::"
+            if [ "$rc" -eq 124 ] && [ "$left" -lt $(( BUILD_BUDGET_MINUTES * 60 - 900 )) ]; then
+              # Terpotong batas waktu padahal tidak mendapat waktu penuh: ulangi di awal run berikutnya.
+              echo "::notice::$pkg terpotong batas waktu; diulang run berikutnya."
+              sed -i '$d' ../attempted.txt
+              break
+            elif [ "$rc" -ne 0 ]; then
+              reason="exit $rc"; [ "$rc" -eq 124 ] && reason="timeout (lebih dari $BUILD_BUDGET_MINUTES menit)"
+              echo "::warning::$pkg gagal ($reason)"
+              printf '%s\t%s\t%s\n' "$pkg" "$reason" "$(date -u +%Y-%m-%d)" >> ../failed.txt
+            fi
+          done < ../todo.txt
+          echo "Dicoba $(wc -l < ../attempted.txt), gagal $(wc -l < ../failed.txt)"
 
       - name: Kumpulkan hasil
         id: collect
-        if: inputs.mode == 'bootstrap' || steps.pkgs.outputs.list != ''
+        if: always() && steps.prep.outcome == 'success'
         env:
           ARCH: ${{ steps.cfg.outputs.arch }}
+          TODO_COUNT: ${{ steps.pkgs.outputs.count }}
         run: |
           set -euo pipefail
           mkdir -p out/debs
           if [ -d termux-packages/output ]; then
             find termux-packages/output -name '*.deb' -exec cp -t out/debs {} +
           fi
-          if [ -z "$(ls -A out/debs)" ]; then
+          if [ "$MODE" = bootstrap ] && [ -z "$(ls -A out/debs)" ]; then
             find termux-packages -path '*/.git' -prune -o -name '*.deb' -print -exec cp -t out/debs {} +
           fi
           n=$(find out/debs -name '*.deb' | wc -l)
           echo "$n file .deb"
-          [ "$n" -gt 0 ] || { echo "::error::Tidak ada .deb yang dihasilkan"; exit 1; }
           cp "$REPO_JSON" out/repo.json
           cp termux-packages-commit.txt out/
 
           if [ "$MODE" = bootstrap ]; then
+            [ "$n" -gt 0 ] || { echo "::error::Tidak ada .deb yang dihasilkan"; exit 1; }
             zip=$(find termux-packages -path '*/.git' -prune -o -name "bootstrap-$ARCH.zip" -print -quit)
             [ -n "$zip" ] || { echo "::error::bootstrap-$ARCH.zip tidak ditemukan"; exit 1; }
             line=$(jq -r '.packages | "deb \(.url) \(.distribution) \(.component)"' out/repo.json)
-            python3 -I shellgpt/bootstrap/scripts/postprocess-bootstrap.py --input "$zip" --output "out/bootstrap/bootstrap-$ARCH.zip" \
-              --package "${{ steps.cfg.outputs.app }}" --sources-line "$line" --key shellgpt/bootstrap/keys/shellgpt.gpg
+            python3 -I shellgpt/bootstrap/scripts/postprocess-bootstrap.py --input "$zip" \
+              --output "out/bootstrap/bootstrap-$ARCH.zip" --package "${{ steps.cfg.outputs.app }}" \
+              --sources-line "$line" --key shellgpt/bootstrap/keys/shellgpt.gpg
             cp termux-packages-commit.txt out/bootstrap/
+            echo "built=true" >> "$GITHUB_OUTPUT"
+          elif [ -s attempted.txt ]; then
+            cp attempted.txt failed.txt out/
+            remaining=$(( ${TODO_COUNT:-0} - $(wc -l < attempted.txt) ))
+            echo "Sisa paket untuk run berikutnya: $remaining"
+            echo "remaining=$remaining" >> "$GITHUB_OUTPUT"
+            echo "built=true" >> "$GITHUB_OUTPUT"
           fi
-          echo "built=true" >> "$GITHUB_OUTPUT"
 
       - name: Upload hasil build
-        if: steps.collect.outputs.built == 'true'
+        if: always() && steps.collect.outputs.built == 'true'
         uses: actions/upload-artifact@v4
         with:
           name: shellgpt-build
@@ -174,12 +229,12 @@ jobs:
 
   publish:
     needs: build
-    if: needs.build.outputs.built == 'true'
+    if: always() && needs.build.outputs.built == 'true'
     runs-on: ubuntu-24.04
     env:
       GH_TOKEN: ${{ github.token }}
     steps:
-      - name: Checkout ShellGPT packages
+      - name: Checkout ShellGPT
         uses: actions/checkout@v4
         with:
           path: shellgpt
@@ -200,7 +255,7 @@ jobs:
           printf '%s\n' "$PRIVATE_KEY" | gpg --batch --import
           want=$(gpg --batch --with-colons --import-options show-only --import shellgpt/bootstrap/keys/shellgpt.gpg | awk -F: '/^fpr/ {print $10; exit}')
           gpg --batch --list-secret-keys "$want" >/dev/null 2>&1 || {
-            echo "::error::Kunci privat di secret tidak cocok dengan keys/shellgpt.gpg ($want)"; exit 1; }
+            echo "::error::Kunci privat di secret tidak cocok dengan bootstrap/keys/shellgpt.gpg ($want)"; exit 1; }
           echo "fpr=$want" >> "$GITHUB_OUTPUT"
 
       - name: Ambil cabang gh-pages
@@ -218,8 +273,11 @@ jobs:
         env:
           GPG_PASSPHRASE: ${{ secrets.SHELLGPT_GPG_PASSPHRASE }}
         run: |
+          set -euo pipefail
+          args=()
+          [ -f out/attempted.txt ] && args+=(--attempted out/attempted.txt --failed out/failed.txt)
           python3 -I shellgpt/bootstrap/scripts/update-repo.py --site site --debs out/debs --repo-json out/repo.json \
-            --sign-key "${{ steps.key.outputs.fpr }}" --public-key shellgpt/bootstrap/keys/shellgpt.gpg
+            --sign-key "${{ steps.key.outputs.fpr }}" --public-key shellgpt/bootstrap/keys/shellgpt.gpg "${args[@]}"
 
       - name: Commit dan push
         run: |
@@ -238,3 +296,16 @@ jobs:
           tag="bootstrap-$(date -u +%Y%m%d-%H%M)"
           gh release create "$tag" out/bootstrap/* --repo "$GITHUB_REPOSITORY" --title "$tag" \
             --notes "Bootstrap ShellGPT. termux-packages $(cat out/termux-packages-commit.txt). Verifikasi dengan file .sha256."
+
+      - name: Lanjutkan run berikutnya
+        if: inputs.mode == 'packages' && inputs.auto_continue && needs.build.outputs.remaining != '' && needs.build.outputs.remaining != '0'
+        env:
+          PKG_INPUT: ${{ inputs.packages }}
+          COMMIT: ${{ needs.build.outputs.commit }}
+          REMAINING: ${{ needs.build.outputs.remaining }}
+        run: |
+          set -euo pipefail
+          echo "Masih $REMAINING paket; memicu run berikutnya (termux-packages $COMMIT)."
+          gh workflow run bootstrap.yml --repo "$GITHUB_REPOSITORY" --ref "$GITHUB_REF_NAME" \
+            -f mode=packages -f packages="$PKG_INPUT" -f termux_packages_ref="$COMMIT" \
+            -f force=false -f auto_continue=true

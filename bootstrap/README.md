@@ -58,21 +58,30 @@ jadi **jangan diubah** setelah build pertama.
 
 Buka **Actions → ShellGPT bootstrap → Run workflow**.
 
-| Urutan | mode | Input | Isi |
-|---|---|---|---|
-| 1 | `bootstrap` | `bootstrap_add` kosong | Paket dasar Termux saja (bootstrap ramping) |
-| 2 | `packages` | `@list` | Paket di `packages.txt` (python, git, curl, …) yang belum ada di repo; dipasang di aplikasi dengan `pkg install` |
-| 3 | `packages` | `libllvm` | clang/LLVM. Sangat lama, jalankan sendirian |
+| mode | Input | Isi |
+|---|---|---|
+| `bootstrap` | `bootstrap_add` kosong | Bootstrap ramping: paket dasar Termux saja |
+| `packages` | `@list` | Semua paket di `packages.txt`: prioritas dulu (python, git, …, libllvm), lalu `@all` |
+| `packages` | nama paket | Paket tertentu, misalnya `ffmpeg nodejs` |
 
-- Setiap run maksimal **±6 jam** (batas GitHub). Bila sebuah run kehabisan
-  waktu, pecah paketnya ke beberapa run. Dependensi yang sudah terbit
-  otomatis diunduh dari repo ini, tidak dibangun ulang.
-- Tambah paket lain dengan menambah baris di `packages.txt` atau mengetik
-  namanya langsung di input `packages`. "Semua paket Termux" dicapai
-  **bertahap** dengan cara ini; ada lebih dari seribu paket, jadi tidak
-  mungkin dalam satu run.
-- `force` membangun ulang paket yang sudah ada, misalnya setelah versi
-  termux-packages naik.
+### Membangun semua paket Termux
+
+`packages.txt` diakhiri baris `@all`, yaitu semua paket di `termux-packages/packages`
+(sekitar 2.200 paket, dibaca langsung dari checkout sehingga selalu terbaru).
+Satu run GitHub dibatasi ±6 jam, jadi mode `packages` bekerja bertahap:
+
+- Paket dibangun **satu per satu**, paling lama ±5 jam per run.
+- Paket yang **gagal** dicatat di `shellgpt-failed.txt` (di situs repo) lalu
+  dilewati; build lanjut ke paket berikutnya. `force` mencoba ulang semuanya.
+- Paket yang **terpotong batas waktu** diulang di awal run berikutnya. Bila
+  dengan waktu penuh pun tidak selesai, paket dicatat gagal (timeout).
+- `.deb` di atas 95 MB (batas file GitHub) dilewati dan dicatat gagal.
+- Dengan `auto_continue` (bawaan aktif), run berikutnya **dipicu otomatis**
+  dengan commit termux-packages yang sama, sampai daftar habis.
+- Dependensi yang sudah terbit diunduh dari repo ini, tidak dibangun ulang.
+
+Menghentikan rantai: batalkan run yang sedang berjalan atau yang mengantre di
+tab Actions.
 
 ## Hasil
 
@@ -89,11 +98,13 @@ Buka **Actions → ShellGPT bootstrap → Run workflow**.
 
 ## Batasan
 
-- **GitHub Pages**: situs maksimal ±1 GB, file maksimal 100 MB. Cukup untuk
-  bootstrap dan puluhan sampai ratusan paket. Untuk repo yang jauh lebih
-  besar, pindahkan isi `gh-pages` ke hosting lain (misalnya Cloudflare R2,
-  seperti Code On The Go) dan isi `SHELLGPT_REPO_URL` **sebelum** build
-  pertama.
+- **GitHub Pages**: situs maksimal ±1 GB, file maksimal 100 MB. Ini cukup
+  untuk bootstrap dan ratusan paket, tetapi **tidak cukup untuk semua paket
+  Termux** (diperkirakan belasan GB). Publikasi berhenti dengan pesan jelas
+  sebelum melewati 950 MB. Untuk repo penuh, pindahkan isi `gh-pages` ke
+  hosting yang lebih besar (misalnya Cloudflare R2, seperti Code On The Go) dan
+  isi `SHELLGPT_REPO_URL`. Karena URL repo tertanam di paket dan bootstrap,
+  idealnya ini diputuskan sebelum banyak paket dibangun.
 - Paket arsitektur `aarch64` saja.
 - termux-packages `master` bisa berubah sewaktu-waktu. Bila build gagal,
   catat commit di log dan coba `termux_packages_ref` ke commit yang lebih

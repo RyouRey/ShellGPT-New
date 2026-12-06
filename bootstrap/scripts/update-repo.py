@@ -25,6 +25,7 @@ import sys
 from pathlib import Path
 
 MAX_FILE = 95 * 1024 * 1024  # batas aman di bawah 100 MB per file GitHub
+MAX_SITE = 950 * 1024 * 1024  # batas aman di bawah 1 GB situs GitHub Pages
 HASHES = (("MD5Sum", "md5"), ("SHA1", "sha1"), ("SHA256", "sha256"))
 
 
@@ -59,15 +60,20 @@ def pool_dir(root: Path, comp: str, package: str) -> Path:
     return root / "pool" / comp / initial / package
 
 
-def add_debs(channel: Path, comp: str, debs: list) -> None:
+def add_debs(channel: Path, comp: str, debs: list) -> list:
+    """Mengembalikan baris catatan gagal untuk .deb yang terlalu besar."""
+    skipped = []
     existing = {}
     for old in channel.glob("pool/**/*.deb"):
         c = control(old)
         existing.setdefault((field(c, "Package"), field(c, "Architecture")), []).append(old)
     for deb in debs:
-        if deb.stat().st_size > MAX_FILE:
-            fail(f"{deb.name} {deb.stat().st_size // 2**20} MB melebihi batas file GitHub")
         c = control(deb)
+        if deb.stat().st_size > MAX_FILE:
+            mb = deb.stat().st_size // 2**20
+            print(f"::warning::{deb.name} {mb} MB melebihi batas file GitHub (100 MB), dilewati")
+            skipped.append(f"{field(c, 'Package')}\tterlalu besar ({mb} MB)\t{deb.name}")
+            continue
         pkg, arch, ver = field(c, "Package"), field(c, "Architecture"), field(c, "Version")
         if not pkg or not arch:
             fail(f"{deb.name}: control tidak lengkap")
@@ -78,6 +84,7 @@ def add_debs(channel: Path, comp: str, debs: list) -> None:
         dest.mkdir(parents=True, exist_ok=True)
         shutil.copy2(deb, dest / deb.name)
         print(f"  + {pkg} {ver} ({arch})")
+    return skipped
 
 
 def write_indexes(channel: Path, dist: str, comp: str, arch: str, origin: str) -> Path:
@@ -133,6 +140,21 @@ def sign(release: Path, key: str) -> None:
     subprocess.run(base + ["--armor", "--detach-sign", "-o", str(d / "Release.gpg"), str(release)], check=True)
 
 
+def update_failed(site: Path, attempted: Path, failed: Path, extra: list) -> None:
+    """shellgpt-failed.txt: paket yang gagal dibangun, agar tidak dicoba ulang terus."""
+    path = site / "shellgpt-failed.txt"
+    rows = {}
+    if path.exists():
+        rows = {l.split("\t")[0]: l for l in path.read_text().splitlines() if l.strip()}
+    for pkg in attempted.read_text().split():
+        rows.pop(pkg, None)  # dicoba lagi: hapus catatan lama, tambahkan lagi bila masih gagal
+    if failed.exists():
+        rows.update({l.split("\t")[0]: l for l in failed.read_text().splitlines() if l.strip()})
+    rows.update({l.split("\t")[0]: l for l in extra})
+    path.write_text("".join(rows[k] + "\n" for k in sorted(rows)))
+    print(f"Paket gagal tercatat: {len(rows)}")
+
+
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--site", required=True, type=Path)
@@ -142,6 +164,8 @@ def main() -> None:
     ap.add_argument("--sign-key", help="fingerprint kunci GPG untuk menandatangani")
     ap.add_argument("--public-key", type=Path, help="disalin ke <site>/shellgpt.gpg")
     ap.add_argument("--origin", default="ShellGPT")
+    ap.add_argument("--attempted", type=Path, help="daftar paket yang dicoba run ini")
+    ap.add_argument("--failed", type=Path, help="daftar paket yang gagal run ini")
     a = ap.parse_args()
 
     repo = json.loads(a.repo_json.read_text())
@@ -151,15 +175,18 @@ def main() -> None:
     debs = sorted(a.debs.glob("*.deb")) if a.debs else []
     a.site.mkdir(parents=True, exist_ok=True)
 
+    too_big = []
     for key, ch in channels.items():
         root = a.site / ch["name"]
         print(f"Channel {ch['name']} ({ch['distribution']} {ch['component']})")
         if key == "packages" and debs:
-            add_debs(root, ch["component"], debs)
+            too_big = add_debs(root, ch["component"], debs)
         release = write_indexes(root, ch["distribution"], ch["component"], a.arch, a.origin)
         if a.sign_key:
             sign(release, a.sign_key)
 
+    if a.attempted or too_big:
+        update_failed(a.site, a.attempted or Path("/dev/null"), a.failed or Path("/nonexistent"), too_big)
     if a.public_key:
         shutil.copy2(a.public_key, a.site / "shellgpt.gpg")
     (a.site / ".nojekyll").touch()
@@ -168,8 +195,11 @@ def main() -> None:
         fail("file terlalu besar untuk GitHub: " + ", ".join(map(str, big)))
     total = sum(p.stat().st_size for p in a.site.rglob("*") if p.is_file() and ".git" not in p.parts)
     print(f"Ukuran repo: {total / 2**20:.1f} MB")
-    if total > 900 * 2**20:
-        print("::warning::Repo mendekati batas 1 GB GitHub Pages. Pertimbangkan hosting lain (lihat README).")
+    if total > MAX_SITE:
+        fail(f"repo {total / 2**20:.0f} MB melewati batas aman GitHub Pages (1 GB). "
+             "Tidak di-push. Pindahkan repo apt ke hosting lain (lihat bootstrap/README.md).")
+    if total > 800 * 2**20:
+        print("::warning::Repo mendekati batas 1 GB GitHub Pages.")
 
 
 if __name__ == "__main__":

@@ -86,6 +86,34 @@ python3 -I "$ROOT/scripts/update-repo.py" --site "$T/site" --debs "$T/d2" --repo
 grep -q 'Version: 3.13' "$R/main/binary-aarch64/Packages" && ! grep -q 'Version: 3.12' "$R/main/binary-aarch64/Packages" \
   && [ "$(find "$T/site" -name 'python_*.deb' | wc -l)" = 1 ] && pass "versi lama diganti"
 
+printf 'python\nfoo\n' > "$T/att.txt"; printf 'foo\texit 1\t2026-01-01\n' > "$T/fail.txt"
+python3 -I "$ROOT/scripts/update-repo.py" --site "$T/site" --repo-json "$T/repo.json" --attempted "$T/att.txt" --failed "$T/fail.txt" >/dev/null 2>&1
+[ "$(cut -f1 "$T/site/shellgpt-failed.txt")" = foo ] && pass "catatan gagal"
+printf 'foo\n' > "$T/att.txt"; : > "$T/fail.txt"
+python3 -I "$ROOT/scripts/update-repo.py" --site "$T/site" --repo-json "$T/repo.json" --attempted "$T/att.txt" --failed "$T/fail.txt" >/dev/null 2>&1
+[ ! -s "$T/site/shellgpt-failed.txt" ] && pass "catatan gagal dihapus setelah berhasil"
+
+mkdir -p "$T/d3"; mkdeb rust 1.0 aarch64 "$T/d3"; mkdeb jq 1.7 aarch64 "$T/d3"
+python3 -I - "$T/d3" <<'P'
+import sys, pathlib; p = next(pathlib.Path(sys.argv[1]).glob("rust_*.deb")); f = p.open("ab"); f.truncate(96 * 2**20)
+P
+python3 -I "$ROOT/scripts/update-repo.py" --site "$T/site" --debs "$T/d3" --repo-json "$T/repo.json" >/dev/null 2>&1 || die "deb besar menggagalkan publish"
+grep -q '^Package: jq' "$R/main/binary-aarch64/Packages" && ! grep -q '^Package: rust' "$R/main/binary-aarch64/Packages" \
+  && grep -q '^rust	terlalu besar' "$T/site/shellgpt-failed.txt" && pass "deb >95 MB dilewati & dicatat"
+: > "$T/site/shellgpt-failed.txt"
+
+echo "[3b] select-packages.py"
+sp=$T/sp; mkdir -p "$sp"/packages/{python,git,bash,zlib}; touch "$sp"/packages/{python,git,bash,zlib}/build.sh
+printf 'python\n# x\n@all\n' > "$T/list.txt"
+python3 -I "$ROOT/scripts/select-packages.py" --input @list --list "$T/list.txt" --termux-packages "$sp" \
+  --repo-json "$T/repo.json" --site-url "file://$T/site" --output "$T/todo.txt" >/dev/null 2>&1 || die select
+# Indeks repo tiruan berisi bash; url channel menunjuk ke $T/site lewat file://
+jq --arg u "file://$T/site/termux-main" '.packages.url=$u' "$T/repo.json" > "$T/repo2.json"
+printf 'zlib\texit 2\t2026-01-01\n' > "$T/site/shellgpt-failed.txt"
+python3 -I "$ROOT/scripts/select-packages.py" --input @list --list "$T/list.txt" --termux-packages "$sp" \
+  --repo-json "$T/repo2.json" --site-url "file://$T/site" --output "$T/todo.txt" >/dev/null 2>&1 || die select2
+[ "$(tr '\n' ' ' < "$T/todo.txt")" = "git " ] && pass "@all, prioritas, lewati terbit & gagal ($(tr '\n' ' ' < "$T/todo.txt"))"
+
 echo "[4] postprocess-bootstrap.py"
 b=$T/boot; mkdir -p "$b"/{bin,lib,etc/apt/sources.list.d,etc/apt/trusted.gpg.d}
 for n in bash apt dpkg pkg; do printf 'ELF /data/data/%s/files/usr/lib\n' "$PKG" > "$b/bin/$n"; done
