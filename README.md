@@ -137,8 +137,8 @@ You describe what needs to be done. The AI determines how to do it, operates the
 | Part | Status |
 |---|---|
 | Chat with ChatGPT (Sign in with ChatGPT, streaming, chat history, model picker) | Implemented, tested on device |
-| Termux bootstrap for `com.suirei.shellgpt` | Build workflow written; first build in progress |
-| ShellGPT apt repository (GitHub Pages, GPG-signed) | Published after the first successful build |
+| Termux bootstrap for `com.suirei.shellgpt` | Built and verified ([release `bootstrap-20261206-1440`](https://github.com/RyouRey/ShellGPT-New/releases/tag/bootstrap-20261206-1440)); not yet tested on a device |
+| ShellGPT apt repository (GitHub Pages, GPG-signed) | Base packages published to the `gh-pages` branch (190 packages) |
 | Internal Termux runtime inside the app | Not implemented yet |
 | AI command execution (Execution Controller) | Not implemented yet |
 
