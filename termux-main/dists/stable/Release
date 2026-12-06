@@ -2,22 +2,22 @@ Origin: ShellGPT
 Label: ShellGPT
 Suite: stable
 Codename: stable
-Date: Sun, 06 Dec 2026 14:40:08 GMT
+Date: Sun, 06 Dec 2026 16:35:51 GMT
 Architectures: aarch64
 Components: main
 Description: ShellGPT termux-main
 MD5Sum:
  f422e1db31b8c6c6bbc852ea65a5dd9f        85627 Contents-aarch64.gz
- 6d3133c5549e5924cf7fd7ea0956da9e        94580 main/binary-aarch64/Packages
- cf8afcd09bf229fdd32dbcb4320383d7        30576 main/binary-aarch64/Packages.gz
- 9fe4a598baa75cdb2dc095b8aacd04ee        26684 main/binary-aarch64/Packages.xz
+ 429cff51b73306f6390921956e7ebaee        94580 main/binary-aarch64/Packages
+ ad2bb3f5495c82928ad80749abab006a        30570 main/binary-aarch64/Packages.gz
+ a5e535981d24d5d962a62b80670aa74e        26712 main/binary-aarch64/Packages.xz
 SHA1:
  1bd7d2fa62f501396e3a325e56e434359d07b195        85627 Contents-aarch64.gz
- cdab0b8b0047db0ed30e030ad5d9a50c6dd7b921        94580 main/binary-aarch64/Packages
- 154801beadad3dea48694922be3eca0bd7e389c9        30576 main/binary-aarch64/Packages.gz
- 09e6b019378217fa386ba9efe89a3172acf623f0        26684 main/binary-aarch64/Packages.xz
+ 9010e1d7adabb80546ec1278f8af8c770af3ba96        94580 main/binary-aarch64/Packages
+ 38704eddbb224f793549473fd397f3d47a9c59ed        30570 main/binary-aarch64/Packages.gz
+ 5626267f8ab33a646c673b78324e0abb88a9d9e4        26712 main/binary-aarch64/Packages.xz
 SHA256:
  b6b8d312b2ee196b457fea99f35b00300dd27e6c7e23a89f05b976e6f78b5ad5        85627 Contents-aarch64.gz
- d9c8e47a7bf8c413e654b182a653217abde38b9371b816b89778f3d630d04497        94580 main/binary-aarch64/Packages
- f976ccd2e95facc0b871c3821fae2dc1805ff1c6aeb13b8a4d92b06a8423077a        30576 main/binary-aarch64/Packages.gz
- 8235933ccf52edc10c8a1cd4ebd2dfa57155e699f2929d093592328ba46da76e        26684 main/binary-aarch64/Packages.xz
+ f596a3a9862aa9075378ecbcd5c2a23257fbbd9618d00c48637ed147b71902d4        94580 main/binary-aarch64/Packages
+ 5af8b75c758d3b855eae7b5f2ced1b71b4600ed810902aba560d8369f9d0dc43        30570 main/binary-aarch64/Packages.gz
+ 0831084b9351de2cae68075acc6aa9c1a2021fba4d5366552912e2fe38836ced        26712 main/binary-aarch64/Packages.xz
