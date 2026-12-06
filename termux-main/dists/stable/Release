@@ -1,0 +1,23 @@
+Origin: ShellGPT
+Label: ShellGPT
+Suite: stable
+Codename: stable
+Date: Sun, 06 Dec 2026 12:07:23 GMT
+Architectures: aarch64
+Components: main
+Description: ShellGPT termux-main
+MD5Sum:
+ f422e1db31b8c6c6bbc852ea65a5dd9f        85627 Contents-aarch64.gz
+ e9a91c7708b7ac774d0a372fa0a5558e        94580 main/binary-aarch64/Packages
+ 925eff3b424b08d316725179bbf00b5c        30588 main/binary-aarch64/Packages.gz
+ aad578d82613dbc5947cfe51934bda69        26700 main/binary-aarch64/Packages.xz
+SHA1:
+ 1bd7d2fa62f501396e3a325e56e434359d07b195        85627 Contents-aarch64.gz
+ 8681d187693ade872c1123f40baa776204241d83        94580 main/binary-aarch64/Packages
+ c9f266ccebf51592514a6f2852a03b8b9b4acb81        30588 main/binary-aarch64/Packages.gz
+ ce6da1dd0bd22e80c8a118c26999c98300707f07        26700 main/binary-aarch64/Packages.xz
+SHA256:
+ b6b8d312b2ee196b457fea99f35b00300dd27e6c7e23a89f05b976e6f78b5ad5        85627 Contents-aarch64.gz
+ f6fa452dd15848a2687ab68768c22afe3b1b654376061b71ce590a0d1ecfeeb1        94580 main/binary-aarch64/Packages
+ a1758891f08d32076cdb8b95dfbcbbfa6a8f9c47353d832cc327bc1be00a779d        30588 main/binary-aarch64/Packages.gz
+ c5108c834ec4030e7add262846a2ac3202facaeb135fa8e08fc82f8aa55d9cc0        26700 main/binary-aarch64/Packages.xz

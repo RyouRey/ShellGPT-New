@@ -1,0 +1,42 @@
+-----BEGIN PGP SIGNED MESSAGE-----
+Hash: SHA256
+
+Origin: ShellGPT
+Label: ShellGPT
+Suite: x11
+Codename: x11
+Date: Sun, 06 Dec 2026 12:07:23 GMT
+Architectures: aarch64
+Components: main
+Description: ShellGPT termux-x11
+MD5Sum:
+ 8637f334471fdf13152e705722719f43           37 Contents-aarch64.gz
+ d41d8cd98f00b204e9800998ecf8427e            0 main/binary-aarch64/Packages
+ 35c270444aff1698297b818b9823bb7a           29 main/binary-aarch64/Packages.gz
+ 8dc5aea5b03dff8595f096f9e368e888           32 main/binary-aarch64/Packages.xz
+SHA1:
+ 078f108dcdff2a2a502bd19fcf1d2ead8b7991cf           37 Contents-aarch64.gz
+ da39a3ee5e6b4b0d3255bfef95601890afd80709            0 main/binary-aarch64/Packages
+ f45f0e8d967294c2999064da10a02d661abd0d6c           29 main/binary-aarch64/Packages.gz
+ 9746882f4236fa1c3a8f86be2f1d9c46680c0b10           32 main/binary-aarch64/Packages.xz
+SHA256:
+ da58b8bbadc5a4cc5869b95636968b8ff953603d45ee22ef1f15f1ae7395dec0           37 Contents-aarch64.gz
+ e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855            0 main/binary-aarch64/Packages
+ 6d800e59ca41dddf7c8435ac74029513bc8ee65af025cb0e4e8ce077d30f80f5           29 main/binary-aarch64/Packages.gz
+ 0040f94d11d0039505328a90b2ff48968db873e9e7967307631bf40ef5679275           32 main/binary-aarch64/Packages.xz
+-----BEGIN PGP SIGNATURE-----
+
+iQIzBAEBCAAdFiEEsSnjUwHn97CH9Chf71gzX1FOJnkFAmsVT/sACgkQ71gzX1FO
+JnnxGhAAlkatCDHeoyjxogXx/qxvkDepnkAN1Uh+bGuYOYTSHp85srnQckwmVr3T
+e5vUU88eBNhBCeD/Ma+gBk+c5SC55IA7am1sfTWbNxR9odA7E+n/iAzOOVkKSCiJ
+zAdyEhhpJv412Rq9aOxDK0Gcn3+79YoJFuChGEZcVKKQEeSB3JodDoh/igBedb+n
+39J/5eYIjmZifuwQpig2B8cfUs6nQdCgyc0xyP06w4EaL0rfFGkgK0zuSLcQMMYA
+nx6FeprASZxBnM7fT2Gi1rXFyH/3cSsfRtiu2485ZR0ztOwhctSedghqyg9DMpy2
+71MLfZr3gsEtyndT45SIgJebA/HSVexdcpT7B+Q+Qj2lQ16xePd3ht2hE8w2jR4x
+Vsv1vSQnDc/eGRvM59rxmvoa8gQxrjs65WsGk938J48XLpFyOPDcFrOsEAFmoDC9
+PrhUM6h/Qs47UmKPQb1sFmrsCSTrUajiFsuP+C94xet2D69ni8dH4+0da0UtfWw1
+6XNicNSe8nkO4xktyX0AnoX+ZnCTpfJN9ybn80zVJ7xXgJIFAgcdjgZ62W9hYtUR
+uVWC/XSB8ctHtw7HbuZyfAYKpA1gj5tiTj90RjMvACD1oLkkMPF6QUyCY9Wi4lvL
+T8TdwzIWtW2z+RjLr+TEKdo/IBId7K1JOxHPdK/fTmZf3HcLFNg=
+=Fm6v
+-----END PGP SIGNATURE-----
