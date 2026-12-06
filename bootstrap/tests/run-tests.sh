@@ -17,7 +17,7 @@ echo "[2] prepare-termux-packages.sh"
 tp=$T/tp; mkdir -p "$tp"/{scripts,packages/{termux-keyring,termux-tools,command-not-found,apt,bash},x11-packages,root-packages}
 touch "$tp/build-package.sh"
 mkdir -p "$tp/scripts/build"; printf 'termux_download() {\n\treturn 1\n}\n' > "$tp/scripts/build/termux_download.sh"
-printf '\tzip -r9 "${BOOTSTRAP_TMPDIR}/bootstrap-${1}.zip" ./*\n\tmv -f "${BOOTSTRAP_TMPDIR}/bootstrap-${1}.zip" "$TERMUX_PACKAGES_DIRECTORY/"\n' > "$tp/scripts/build-bootstraps.sh"
+printf '\tzip -r9 "${BOOTSTRAP_TMPDIR}/bootstrap-${1}.zip" ./*\n\tmv -f "${BOOTSTRAP_TMPDIR}/bootstrap-${1}.zip" "$TERMUX_PACKAGES_DIRECTORY/"\n\t\tadd_termux_bootstrap_second_stage_files "$package_arch"\n' > "$tp/scripts/build-bootstraps.sh"
 cat > "$tp/scripts/properties.sh" <<'P'
 TERMUX_APP__PACKAGE_NAME="com.termux"
 TERMUX_APP__DATA_DIR="/data/data/$TERMUX_APP__PACKAGE_NAME"
@@ -63,6 +63,7 @@ grep -q SHELLGPT-DOWNLOAD-FALLBACK "$tp/scripts/build/termux_download.sh" \
   && [ "$(grep -c SHELLGPT-DOWNLOAD-FALLBACK "$tp/scripts/build/termux_download.sh")" = 1 ] \
   && ( . "$tp/scripts/build/termux_download.sh"; declare -F termux_download_shellgpt_orig >/dev/null ) && pass "mirror cadangan unduhan"
 grep -qF '"$TERMUX_PACKAGES_DIRECTORY/output/"' "$tp/scripts/build-bootstraps.sh" && pass "ZIP bootstrap ke output/"
+grep -qF 'TERMUX_PACKAGE_MANAGER="${TERMUX_PACKAGE_MANAGER:-apt}" add_termux_bootstrap_second_stage_files "$TERMUX_ARCH"' "$tp/scripts/build-bootstraps.sh" && pass "second stage diisi"
 # Hook command-not-found: 404 dianggap kosong (pola baris asli generate-db.js v3.5.0).
 ( s=$T/cnf; mkdir -p "$s"
   printf '  if (!response.ok) {\n    throw new Error(`${url} returned ${response.status}`);\n  }\n' > "$s/generate-db.js"
@@ -137,6 +138,8 @@ echo "deb https://packages-cf.termux.dev/apt/termux-main/ stable main" > "$b/etc
 echo "deb https://packages-cf.termux.dev/apt/termux-x11 x11 main" > "$b/etc/apt/sources.list.d/x11.list"
 cp "$T/pub.gpg" "$b/etc/apt/trusted.gpg.d/shellgpt.gpg"
 printf 'bash←./bin/sh\n' > "$b/SYMLINKS.txt"
+mkdir -p "$b/etc/termux/termux-bootstrap/second-stage"
+printf 'export TERMUX_PACKAGE_MANAGER="apt"\nexport TERMUX_PACKAGE_ARCH="aarch64"\n' > "$b/etc/termux/termux-bootstrap/second-stage/termux-bootstrap-second-stage.sh"
 printf 'x /data/data/com.termux/files/usr\n' > "$b/lib/libold.so"
 printf '# komentar /data/data/com.termux/files/usr/lib\n' > "$b/bin/termux-exec-ld-preload-lib"
 ( cd "$b" && zip -qr "$T/in.zip" . )
@@ -157,6 +160,10 @@ printf 'source /data/data/com.termux/files/usr/bin/x\n' > "$b/bin/login"; rm "$T
 python3 -I "$ROOT/scripts/postprocess-bootstrap.py" --input "$T/in.zip" --output "$T/bad0.zip" --package "$PKG" \
   --sources-line "$line" --key "$T/pub.gpg" >/dev/null 2>&1 && die "harusnya gagal" || pass "skrip bin/ dengan com.termux ditolak"
 rm "$b/bin/login"
+printf 'export TERMUX_PACKAGE_MANAGER=""\n' > "$b/etc/termux/termux-bootstrap/second-stage/termux-bootstrap-second-stage.sh"; rm "$T/in.zip"; ( cd "$b" && zip -qr "$T/in.zip" . )
+python3 -I "$ROOT/scripts/postprocess-bootstrap.py" --input "$T/in.zip" --output "$T/bad1.zip" --package "$PKG" \
+  --sources-line "$line" --key "$T/pub.gpg" >/dev/null 2>&1 && die "harusnya gagal" || pass "second stage kosong ditolak"
+printf 'export TERMUX_PACKAGE_MANAGER="apt"\nexport TERMUX_PACKAGE_ARCH="aarch64"\n' > "$b/etc/termux/termux-bootstrap/second-stage/termux-bootstrap-second-stage.sh"
 printf 'ELF /data/data/com.termux/files/usr\n' > "$b/bin/bash"; rm "$T/in.zip"; ( cd "$b" && zip -qr "$T/in.zip" . )
 python3 -I "$ROOT/scripts/postprocess-bootstrap.py" --input "$T/in.zip" --output "$T/bad.zip" --package "$PKG" \
   --sources-line "$line" --key "$T/pub.gpg" >/dev/null 2>&1 && die "harusnya gagal" || pass "prefix com.termux ditolak"

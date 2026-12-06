@@ -119,6 +119,21 @@ if ! grep -qF "$new" "$BB"; then
   echo "ZIP bootstrap diarahkan ke output/: $BB"
 fi
 
+# build-bootstraps.sh tidak mengisi TERMUX_PACKAGE_MANAGER dan package_arch untuk skrip
+# second stage, sehingga postinst paket tidak dijalankan saat bootstrap dipasang.
+old2='add_termux_bootstrap_second_stage_files "$package_arch"'
+new2='TERMUX_PACKAGE_MANAGER="${TERMUX_PACKAGE_MANAGER:-apt}" add_termux_bootstrap_second_stage_files "$TERMUX_ARCH"'
+if ! grep -qF "$new2" "$BB"; then
+  [ "$(grep -cF "$old2" "$BB")" = 1 ] || fail "pemanggilan add_termux_bootstrap_second_stage_files di $BB berubah"
+  python3 -I - "$BB" "$old2" "$new2" <<'PY' || fail "gagal menambal second stage di $BB"
+import sys
+p, old, new = sys.argv[1:4]
+s = open(p).read()
+open(p, "w").write(s.replace(old, new, 1))
+PY
+  echo "Second stage diisi package manager & arsitektur: $BB"
+fi
+
 # Mirror cadangan untuk unduhan source (nano-editor.org, ftp.gnu.org, savannah).
 D=scripts/build/termux_download.sh
 [ -f "$D" ] || fail "$D tidak ada"

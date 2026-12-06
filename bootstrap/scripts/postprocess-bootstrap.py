@@ -63,6 +63,14 @@ def main() -> None:
     if missing:
         fail("entri wajib tidak ada: " + ", ".join(missing))
 
+    stage = "etc/termux/termux-bootstrap/second-stage/termux-bootstrap-second-stage.sh"
+    if stage in entries:
+        text = src.read(stage).decode()
+        if 'TERMUX_PACKAGE_MANAGER="apt"' not in text or not re.search(r'TERMUX_PACKAGE_ARCH="[a-z0-9_]+"', text):
+            fail(f"{stage}: TERMUX_PACKAGE_MANAGER/TERMUX_PACKAGE_ARCH kosong; postinst paket tidak akan dijalankan")
+    else:
+        warn("skrip second stage tidak ada di bootstrap")
+
     for line in src.read("SYMLINKS.txt").decode().splitlines():
         if line and "←" not in line:
             fail(f"format SYMLINKS.txt tidak dikenal: {line!r}")
