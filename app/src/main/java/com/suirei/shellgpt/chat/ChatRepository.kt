@@ -1,5 +1,6 @@
 package com.suirei.shellgpt.chat
 
+import com.suirei.shellgpt.auth.SessionExpiredException
 import com.suirei.shellgpt.auth.SiwcTokenStore
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.awaitCancellation
@@ -88,7 +89,15 @@ class ChatRepository(
         }
     }
 
-    /** Menjalankan request; sekali refresh token bila 401; bisa dibatalkan. */
+    /**
+     * Menjalankan request dengan token yang masih berlaku; bisa dibatalkan.
+     *
+     * - Token diperbarui lebih dulu bila kedaluwarsa dalam 5 menit.
+     * - Bila server tetap menolak token (401/403, atau 400 tanpa pesan error JSON, yang dipakai
+     *   gateway untuk token kedaluwarsa), token diperbarui sekali lalu request diulang.
+     * - Refresh token bisa sekali pakai, jadi refresh hanya dilakukan bila belum ada request
+     *   lain yang memperbaruinya.
+     */
     private suspend fun <T> request(
         builder: () -> Request.Builder,
         handle: suspend (Response) -> T
@@ -96,32 +105,60 @@ class ChatRepository(
         check("chatgpt.tokens.use.direct" in store.siwcScopes()) {
             "Izin penggunaan paket ChatGPT tidak tersedia. Login ulang dan setujui izinnya."
         }
-        var response = execute(builder, handle)
-        if (response == null) {
-            check(refreshMutex.withLock { refresh() }) { "Sesi kedaluwarsa. Silakan login ulang." }
-            response = execute(builder, handle) ?: error("HTTP 401: silakan login ulang.")
+        if (store.siwcAccessToken().isBlank()) throw SessionExpiredException()
+        if (expiringSoon()) refreshAfter(store.siwcAccessToken())
+
+        val used = store.siwcAccessToken()
+        when (val first = execute(builder, handle)) {
+            is Outcome.Ok -> first.value
+            is Outcome.Rejected -> {
+                refreshAfter(used)
+                when (val second = execute(builder, handle)) {
+                    is Outcome.Ok -> second.value
+                    is Outcome.Rejected ->
+                        if (second.code == 401) throw SessionExpiredException()
+                        else throw apiError(second.code, second.body)
+                }
+            }
         }
-        response.value
     }
 
-    private class Result<T>(val value: T)
+    private fun expiringSoon(): Boolean {
+        val expiresAt = store.siwcAccessExpiresAt()
+        return expiresAt > 0 && System.currentTimeMillis() > expiresAt - 5 * 60_000
+    }
 
-    /** Mengembalikan null bila server menjawab 401. */
+    private suspend fun refreshAfter(usedToken: String) = refreshMutex.withLock {
+        if (store.siwcAccessToken() != usedToken) return@withLock // sudah diperbarui request lain
+        if (!refresh()) throw SessionExpiredException()
+    }
+
+    private sealed interface Outcome<out T> {
+        class Ok<T>(val value: T) : Outcome<T>
+        class Rejected(val code: Int, val body: String) : Outcome<Nothing>
+    }
+
+    private fun looksLikeAuthRejection(code: Int, body: String): Boolean = when (code) {
+        401, 403 -> true
+        400 -> runCatching { JSONObject(body).optJSONObject("error")?.optString("message") }
+            .getOrNull().isNullOrBlank()
+        else -> false
+    }
+
     private suspend fun <T> execute(
         builder: () -> Request.Builder,
         handle: suspend (Response) -> T
-    ): Result<T>? = coroutineScope {
+    ): Outcome<T> = coroutineScope {
         val call = http.newCall(
             builder().header("Authorization", "Bearer ${store.siwcAccessToken()}").build()
         )
         val watcher = launch { try { awaitCancellation() } finally { call.cancel() } }
         try {
             call.execute().use { response ->
-                when {
-                    response.code == 401 -> null
-                    !response.isSuccessful -> throw apiError(response.code, response.body?.string().orEmpty())
-                    else -> Result(handle(response))
-                }
+                if (response.isSuccessful) return@use Outcome.Ok(handle(response))
+                val body = response.body?.string().orEmpty()
+                if (looksLikeAuthRejection(response.code, body)) Outcome.Rejected(response.code, body)
+                else throw apiError(response.code, body)
             }
         } catch (e: IOException) {
             ensureActive()

@@ -5,6 +5,7 @@ import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.suirei.shellgpt.auth.EncryptedSiwcTokenStore
+import com.suirei.shellgpt.auth.SessionExpiredException
 import com.suirei.shellgpt.auth.SiwcAuthRepository
 import com.suirei.shellgpt.chat.ChatRepository
 import com.suirei.shellgpt.chat.ChatStore
@@ -137,6 +138,12 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
             } catch (e: CancellationException) {
                 result = "Dihentikan"
                 throw e
+            } catch (e: SessionExpiredException) {
+                // Refresh token ditolak: sesi lokal dibuang agar tombol Connect muncul. Riwayat obrolan tetap.
+                store.clearSiwcSession()
+                result = e.message ?: "Sesi login berakhir"
+                _state.update { it.copy(connected = false, account = "", name = "") }
+                onError?.invoke(result)
             } catch (e: Exception) {
                 val message = e.message ?: "Kesalahan tidak diketahui"
                 result = message

@@ -31,8 +31,10 @@ class EncryptedSiwcTokenStore(
 
     override fun saveSiwcSession(
         clientId: String, accessToken: String, refreshToken: String,
-        idToken: String, scopes: String, email: String, name: String
+        idToken: String, scopes: String, email: String, name: String, accessExpiresAt: Long
     ) {
+        // commit(): token harus sudah tersimpan sebelum dipakai. Dengan apply(), aplikasi yang
+        // ditutup tepat setelah refresh bisa menyisakan refresh token lama yang sudah tidak berlaku.
         prefs.edit()
             .putString(KEY_CLIENT_ID, clientId)
             .putString(KEY_ACCESS, accessToken)
@@ -41,19 +43,23 @@ class EncryptedSiwcTokenStore(
             .putString(KEY_SCOPES, scopes)
             .putString(KEY_EMAIL, email)
             .putString(KEY_NAME, name)
-            .apply()
+            .putLong(KEY_EXPIRES, accessExpiresAt)
+            .commit()
     }
 
     override fun siwcAccessToken() = prefs.getString(KEY_ACCESS, "").orEmpty()
     override fun siwcRefreshToken() = prefs.getString(KEY_REFRESH, "").orEmpty()
     override fun siwcClientId() = prefs.getString(KEY_CLIENT_ID, "").orEmpty()
 
-    override fun saveRefreshedAccessToken(accessToken: String, refreshToken: String, scopes: String) {
+    override fun siwcAccessExpiresAt(): Long = prefs.getLong(KEY_EXPIRES, 0L)
+
+    override fun saveRefreshedAccessToken(accessToken: String, refreshToken: String, scopes: String, accessExpiresAt: Long) {
         prefs.edit()
             .putString(KEY_ACCESS, accessToken)
             .putString(KEY_REFRESH, refreshToken.ifBlank { siwcRefreshToken() })
             .putString(KEY_SCOPES, scopes.ifBlank { prefs.getString(KEY_SCOPES, "").orEmpty() })
-            .apply()
+            .putLong(KEY_EXPIRES, accessExpiresAt)
+            .commit()
     }
 
     override fun siwcScopes(): Set<String> =
@@ -63,8 +69,8 @@ class EncryptedSiwcTokenStore(
     override fun clearSiwcSession() {
         prefs.edit()
             .remove(KEY_CLIENT_ID).remove(KEY_ACCESS).remove(KEY_REFRESH)
-            .remove(KEY_ID).remove(KEY_SCOPES).remove(KEY_EMAIL).remove(KEY_NAME)
-            .apply()
+            .remove(KEY_ID).remove(KEY_SCOPES).remove(KEY_EMAIL).remove(KEY_NAME).remove(KEY_EXPIRES)
+            .commit()
     }
 
     fun accountEmail(): String = prefs.getString(KEY_EMAIL, "").orEmpty()
@@ -79,5 +85,6 @@ class EncryptedSiwcTokenStore(
         const val KEY_SCOPES = "scopes"
         const val KEY_EMAIL = "email"
         const val KEY_NAME = "name"
+        const val KEY_EXPIRES = "access_expires_at"
     }
 }

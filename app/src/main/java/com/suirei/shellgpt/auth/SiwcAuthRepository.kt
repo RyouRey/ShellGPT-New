@@ -110,7 +110,10 @@ class SiwcAuthRepository(private val secure: SiwcTokenStore, private val appName
             val scopes = json.optString("scope").split(Regex("\\s+")).filter { it.isNotBlank() }.toSet()
             val accessToken = json.optString("access_token")
             if (accessToken.isBlank()) throw IllegalStateException("Access token tidak tersedia")
-            secure.saveSiwcSession(issuedClientId, accessToken, json.optString("refresh_token"), idToken, scopes.joinToString(" "), identity.first, identity.second)
+            secure.saveSiwcSession(
+                issuedClientId, accessToken, json.optString("refresh_token"), idToken,
+                scopes.joinToString(" "), identity.first, identity.second, accessTokenExpiry(json, accessToken)
+            )
             Result(identity.first, identity.second, scopes, REQUIRED_USAGE_SCOPE in scopes)
         } finally {
             watcher.cancel()
@@ -119,10 +122,15 @@ class SiwcAuthRepository(private val secure: SiwcTokenStore, private val appName
     }
 
 
+    /**
+     * Memperbarui access token dengan refresh token.
+     * Melempar [SessionExpiredException] bila server menolak refresh token (perlu login ulang);
+     * gangguan jaringan atau server dilempar sebagai error biasa agar sesi tidak dibuang.
+     */
     suspend fun refreshSession(): Boolean = withContext(Dispatchers.IO) {
         val clientId = secure.siwcClientId()
         val refreshToken = secure.siwcRefreshToken()
-        if (clientId.isBlank() || refreshToken.isBlank()) return@withContext false
+        if (clientId.isBlank() || refreshToken.isBlank()) throw SessionExpiredException()
         val form = FormBody.Builder()
             .add("grant_type", "refresh_token")
             .add("client_id", clientId)
@@ -133,11 +141,14 @@ class SiwcAuthRepository(private val secure: SiwcTokenStore, private val appName
         val response = OkHttpClient.Builder().callTimeout(45, TimeUnit.SECONDS).build()
             .newCall(request).execute()
         val text = response.body?.string().orEmpty()
-        if (!response.isSuccessful) throw IllegalStateException("Refresh SIWC gagal (${response.code}): ${safeOAuthError(text)}")
+        if (response.code in 400..499 && response.code != 429) throw SessionExpiredException(
+            "Sesi login berakhir (${safeOAuthError(text)}). Ketuk Connect untuk login lagi."
+        )
+        if (!response.isSuccessful) throw IllegalStateException("Refresh sesi gagal (${response.code}): ${safeOAuthError(text)}")
         val json = JSONObject(text)
         val access = json.optString("access_token")
         if (access.isBlank()) throw IllegalStateException("Refresh tidak mengembalikan access token")
-        secure.saveRefreshedAccessToken(access, json.optString("refresh_token"), json.optString("scope"))
+        secure.saveRefreshedAccessToken(access, json.optString("refresh_token"), json.optString("scope"), accessTokenExpiry(json, access))
         true
     }
 

@@ -13,12 +13,15 @@ interface SiwcTokenStore {
         idToken: String,
         scopes: String,
         email: String,
-        name: String
+        name: String,
+        accessExpiresAt: Long
     )
     fun siwcAccessToken(): String
     fun siwcRefreshToken(): String
     fun siwcClientId(): String
-    fun saveRefreshedAccessToken(accessToken: String, refreshToken: String, scopes: String)
+    fun saveRefreshedAccessToken(accessToken: String, refreshToken: String, scopes: String, accessExpiresAt: Long)
+    /** Epoch ms saat access token kedaluwarsa, 0 bila tidak diketahui. */
+    fun siwcAccessExpiresAt(): Long
     fun siwcScopes(): Set<String>
     fun clearSiwcSession()
 }
