@@ -24,6 +24,8 @@ from pathlib import Path
 
 REQUIRED = ["SYMLINKS.txt", "bin/bash", "bin/apt", "bin/dpkg", "bin/pkg"]
 STRICT = ["bin/bash", "bin/apt", "bin/dpkg"]
+# File di bin/ yang boleh menyebut prefix com.termux (hanya di komentar).
+BIN_ALLOW = {"bin/termux-exec-ld-preload-lib"}
 TERMUX_URL = re.compile(r"https://packages(-cf)?\.termux\.(dev|org)/apt/")
 PROFILE = b"# Ditambahkan oleh ShellGPT: repo ShellGPT tidak memakai rotasi mirror Termux.\nexport TERMUX_PKG_NO_MIRROR_SELECT=1\n"
 warnings = []
@@ -74,6 +76,9 @@ def main() -> None:
         fail(f"bin/bash tidak berisi prefix {ours.decode()}")
     leftovers = [n for n in names if (n.startswith(("bin/", "lib/", "libexec/")) and entries[n].file_size < 64 * 2**20
                                       and theirs in src.read(n))]
+    bad_bin = [n for n in leftovers if n.startswith("bin/") and n not in BIN_ALLOW]
+    if bad_bin:
+        fail(f"program di bin/ masih memakai /data/data/com.termux/: {', '.join(bad_bin)}")
     if leftovers:
         warn(f"{len(leftovers)} file masih menyebut com.termux, misal: {', '.join(leftovers[:15])}")
 

@@ -91,6 +91,15 @@ add_hook packages/termux-keyring termux_step_post_massage '	local d
 	[ -n "$d" ] || termux_error_exit "ShellGPT: direktori etc/apt/trusted.gpg.d tidak ditemukan di massage dir"
 	install -m 600 "$TERMUX_SCRIPTDIR/shellgpt/shellgpt.gpg" "$d/shellgpt.gpg"'
 
+# configure.ac termux-tools membaca TERMUX_APP_PACKAGE (nama lama); tanpa itu path
+# /data/data/com.termux/... tertanam di pkg, login, chsh, dan skrip lain.
+TT=packages/termux-tools/build.sh
+if ! grep -q 'SHELLGPT-ENV' "$TT"; then
+  printf '\n# SHELLGPT-ENV: configure.ac termux-tools membaca TERMUX_APP_PACKAGE\nexport TERMUX_APP_PACKAGE="$TERMUX_APP__PACKAGE_NAME"\n' >> "$TT"
+  bash -n "$TT" || fail "sintaks $TT rusak"
+  echo "TERMUX_APP_PACKAGE diekspor untuk termux-tools"
+fi
+
 # URL repo di termux-tools berasal dari tarball sumbernya, jadi diganti setelah dipasang.
 add_hook packages/termux-tools termux_step_post_massage '	local f
 	grep -rlIE "https://[A-Za-z0-9.-]*termux\.(dev|org)/apt/" "$TERMUX_PKG_MASSAGEDIR" | while read -r f; do

@@ -45,6 +45,7 @@ grep -q "^TERMUX_REPO__PREFIX=\"/data/data/$PKG/files/usr\"" "$tp/scripts/proper
 [ "$(jq -r '.packages.url' "$tp/repo.json")" = "$BASE/termux-main" ] && pass "repo.json"
 grep -q "$BASE/termux-main/" "$tp/packages/apt/build.sh" && ! grep -q termux.dev "$tp/packages/apt/build.sh" && pass "URL apt diganti"
 grep -q SHELLGPT-HOOK "$tp/packages/termux-keyring/build.sh" && grep -q "$BASE/" "$tp/packages/termux-tools/build.sh" && pass "hook keyring & tools"
+( TERMUX_APP__PACKAGE_NAME=$PKG; . "$tp/packages/termux-tools/build.sh"; [ "$TERMUX_APP_PACKAGE" = "$PKG" ] ) && pass "TERMUX_APP_PACKAGE untuk termux-tools"
 cmp -s "$tp/shellgpt/shellgpt.gpg" "$T/pub.gpg" && [ -x "$tp/shellgpt/in-container.sh" ] && pass "file pembantu"
 "$ROOT/scripts/prepare-termux-packages.sh" "$tp" "$PKG" "$BASE" "$T/pub.gpg" >/dev/null && \
   [ "$(grep -c SHELLGPT-HOOK "$tp/packages/termux-tools/build.sh")" = 1 ] && pass "aman dijalankan ulang"
@@ -52,7 +53,7 @@ cmp -s "$tp/shellgpt/shellgpt.gpg" "$T/pub.gpg" && [ -x "$tp/shellgpt/in-contain
 ( m=$T/massage/data/data/$PKG/files/usr/etc/apt; mkdir -p "$m"
   echo "deb https://packages-cf.termux.dev/apt/termux-main stable main" > "$m/sources.list"
   termux_error_exit() { echo "$*"; exit 1; }
-  TERMUX_PKG_MASSAGEDIR=$T/massage; . "$tp/packages/termux-tools/build.sh"; termux_step_post_massage
+  TERMUX_APP__PACKAGE_NAME=$PKG TERMUX_PKG_MASSAGEDIR=$T/massage; . "$tp/packages/termux-tools/build.sh"; termux_step_post_massage
   grep -q "^deb $BASE/termux-main stable main" "$m/sources.list" ) && pass "hook termux-tools jalan"
 ( d=$T/massage2/data/data/$PKG/files/usr/etc/apt/trusted.gpg.d; mkdir -p "$d"
   termux_error_exit() { echo "$*"; exit 1; }
@@ -137,6 +138,7 @@ echo "deb https://packages-cf.termux.dev/apt/termux-x11 x11 main" > "$b/etc/apt/
 cp "$T/pub.gpg" "$b/etc/apt/trusted.gpg.d/shellgpt.gpg"
 printf 'bash←./bin/sh\n' > "$b/SYMLINKS.txt"
 printf 'x /data/data/com.termux/files/usr\n' > "$b/lib/libold.so"
+printf '# komentar /data/data/com.termux/files/usr/lib\n' > "$b/bin/termux-exec-ld-preload-lib"
 ( cd "$b" && zip -qr "$T/in.zip" . )
 line="deb $BASE/termux-main stable main"
 python3 -I "$ROOT/scripts/postprocess-bootstrap.py" --input "$T/in.zip" --output "$T/out/bootstrap-aarch64.zip" \
@@ -151,6 +153,10 @@ unzip -p "$T/out/bootstrap-aarch64.zip" etc/apt/sources.list.d/x11.list | grep -
 unzip -p "$T/out/bootstrap-aarch64.zip" etc/profile.d/shellgpt.sh | grep -q TERMUX_PKG_NO_MIRROR_SELECT=1 && pass "profile.d"
 ( cd "$T/out" && sha256sum -c --quiet bootstrap-aarch64.zip.sha256 ) && pass "sha256"
 grep -q 'libold.so' "$T/out/bootstrap-aarch64.zip.json" && pass "sisa com.termux dilaporkan"
+printf 'source /data/data/com.termux/files/usr/bin/x\n' > "$b/bin/login"; rm "$T/in.zip"; ( cd "$b" && zip -qr "$T/in.zip" . )
+python3 -I "$ROOT/scripts/postprocess-bootstrap.py" --input "$T/in.zip" --output "$T/bad0.zip" --package "$PKG" \
+  --sources-line "$line" --key "$T/pub.gpg" >/dev/null 2>&1 && die "harusnya gagal" || pass "skrip bin/ dengan com.termux ditolak"
+rm "$b/bin/login"
 printf 'ELF /data/data/com.termux/files/usr\n' > "$b/bin/bash"; rm "$T/in.zip"; ( cd "$b" && zip -qr "$T/in.zip" . )
 python3 -I "$ROOT/scripts/postprocess-bootstrap.py" --input "$T/in.zip" --output "$T/bad.zip" --package "$PKG" \
   --sources-line "$line" --key "$T/pub.gpg" >/dev/null 2>&1 && die "harusnya gagal" || pass "prefix com.termux ditolak"
