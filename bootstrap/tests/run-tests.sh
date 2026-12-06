@@ -16,6 +16,7 @@ gpg --batch --export "$FPR" > "$T/pub.gpg"; pass "$FPR"
 echo "[2] prepare-termux-packages.sh"
 tp=$T/tp; mkdir -p "$tp"/{scripts,packages/{termux-keyring,termux-tools,command-not-found,apt,bash},x11-packages,root-packages}
 touch "$tp/build-package.sh"
+mkdir -p "$tp/scripts/build"; printf 'termux_download() {\n\treturn 1\n}\n' > "$tp/scripts/build/termux_download.sh"
 cat > "$tp/scripts/properties.sh" <<'P'
 TERMUX_APP__PACKAGE_NAME="com.termux"
 TERMUX_APP__DATA_DIR="/data/data/$TERMUX_APP__PACKAGE_NAME"
@@ -56,6 +57,9 @@ cmp -s "$tp/shellgpt/shellgpt.gpg" "$T/pub.gpg" && [ -x "$tp/shellgpt/in-contain
   termux_error_exit() { echo "$*"; exit 1; }
   TERMUX_PKG_MASSAGEDIR=$T/massage2 TERMUX_SCRIPTDIR=$tp; . "$tp/packages/termux-keyring/build.sh"; termux_step_post_massage
   cmp -s "$d/shellgpt.gpg" "$T/pub.gpg" ) && pass "hook termux-keyring jalan"
+grep -q SHELLGPT-DOWNLOAD-FALLBACK "$tp/scripts/build/termux_download.sh" \
+  && [ "$(grep -c SHELLGPT-DOWNLOAD-FALLBACK "$tp/scripts/build/termux_download.sh")" = 1 ] \
+  && ( . "$tp/scripts/build/termux_download.sh"; declare -F termux_download_shellgpt_orig >/dev/null ) && pass "mirror cadangan unduhan"
 # Hook command-not-found: 404 dianggap kosong (pola baris asli generate-db.js v3.5.0).
 ( s=$T/cnf; mkdir -p "$s"
   printf '  if (!response.ok) {\n    throw new Error(`${url} returned ${response.status}`);\n  }\n' > "$s/generate-db.js"

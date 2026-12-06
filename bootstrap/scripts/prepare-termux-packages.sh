@@ -97,6 +97,16 @@ add_hook packages/termux-tools termux_step_post_massage '	local f
 		sed -i -E "s#https://packages(-cf)?\.termux\.(dev|org)/apt/#'"$BASE"'/#g" "$f"
 	done'
 
+# Mirror cadangan untuk unduhan source (nano-editor.org, ftp.gnu.org, savannah).
+D=scripts/build/termux_download.sh
+[ -f "$D" ] || fail "$D tidak ada"
+grep -q '^termux_download() {' "$D" || fail "format $D berubah"
+if ! grep -q 'SHELLGPT-DOWNLOAD-FALLBACK' "$D"; then
+  { printf '\n# SHELLGPT-DOWNLOAD-FALLBACK\n'; cat "$HERE/download-fallback.sh"; } >> "$D"
+  bash -n "$D" || fail "sintaks $D rusak"
+  echo "Mirror cadangan ditambahkan: $D"
+fi
+
 # command-not-found membangun databasenya dari Contents-<arch>.gz repo ShellGPT.
 # Saat repo belum berisi (build bootstrap pertama), 404 dianggap daftar kosong.
 # Setelah repo terisi, bangun ulang command-not-found (mode packages, force) agar databasenya lengkap.
