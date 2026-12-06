@@ -5,9 +5,9 @@ yang dipotong launcher menjadi lingkaran, kotak tumpul, dan sebagainya.
 
 | File | Isi |
 |---|---|
-| `app/src/main/res/drawable/ic_launcher_foreground.xml` | Gambar depan (sementara: `>_` hijau) |
-| `app/src/main/res/drawable/ic_launcher_monochrome.xml` | Versi satu warna untuk ikon bertema Android 13+ |
-| `app/src/main/res/values/colors.xml` (`ic_launcher_background`) | Warna latar (`#171717`) |
+| `app/src/main/res/drawable-nodpi/ic_launcher_foreground.png` | Gambar depan |
+| `app/src/main/res/drawable-nodpi/ic_launcher_monochrome.png` | Versi satu warna untuk ikon bertema Android 13+ |
+| `app/src/main/res/values/colors.xml` (`ic_launcher_background`) | Warna latar (`#121418`) |
 | `app/src/main/res/mipmap-anydpi-v26/ic_launcher*.xml` | Penggabung lapisan (tidak perlu diubah) |
 
 ## Meminta ikon ke ChatGPT
