@@ -8,7 +8,7 @@ import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.withStyle
 
-private val code = SpanStyle(fontFamily = FontFamily.Monospace)
+private val code = SpanStyle(fontFamily = FontFamily.Monospace, background = Chip, color = TextMain)
 private val bold = SpanStyle(fontWeight = FontWeight.Bold)
 private val heading = Regex("^#{1,6}\\s+")
 private val inline = Regex("\\*\\*(.+?)\\*\\*|`([^`]+)`|\\*([^*\\s][^*]*)\\*")

@@ -5,118 +5,131 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
-import com.suirei.shellgpt.chat.Message
-import com.suirei.shellgpt.chat.Step
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.Send
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Menu
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.ArrowUpward
+import androidx.compose.material.icons.rounded.EditNote
+import androidx.compose.material.icons.rounded.ErrorOutline
+import androidx.compose.material.icons.automirrored.rounded.Login
+import androidx.compose.material.icons.rounded.Menu
+import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
-
-internal val Bg = Color(0xFF171717)
-internal val Field = Color(0xFF262626)
-internal val Line = Color(0xFF3A3A3A)
-internal val Chip = Color(0xFF333333)
-internal val TextMain = Color(0xFFECECEC)
-internal val Muted = Color(0xFF9A9A9A)
-internal val Accent = Color(0xFF4FD1A5)
+import androidx.compose.ui.res.stringResource
+import com.suirei.shellgpt.R
+import com.suirei.shellgpt.chat.Message
+import com.suirei.shellgpt.chat.Step
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.foundation.shape.CircleShape
 
 @Composable
 fun ChatScreen(onOpenTerminal: () -> Unit = {}, vm: ChatViewModel = viewModel()) {
     val state by vm.state.collectAsStateWithLifecycle()
     val activity = LocalContext.current as? Activity
     var draft by rememberSaveable { mutableStateOf("") }
-
     var drawer by rememberSaveable { mutableStateOf(false) }
     BackHandler(enabled = drawer) { drawer = false }
 
-    Box(Modifier.fillMaxSize()) {
-    Column(Modifier.fillMaxSize().background(Bg).safeDrawingPadding()) {
-        TopBar(state, onMenu = { drawer = true })
-        Box(Modifier.weight(1f).fillMaxWidth()) {
-            if (state.messages.isEmpty()) {
-                EmptyState(state, onConnect = { if (state.busy) vm.stop() else activity?.let(vm::signIn) })
-            } else {
-                MessageList(state)
+    Box(Modifier.fillMaxSize().background(Bg)) {
+        Column(Modifier.fillMaxSize().safeDrawingPadding()) {
+            TopBar(state, onMenu = { drawer = true }, onNewChat = vm::newChat)
+            Box(Modifier.weight(1f).fillMaxWidth()) {
+                if (state.messages.isEmpty()) {
+                    EmptyState(state, onConnect = { if (state.busy) vm.stop() else activity?.let(vm::signIn) })
+                } else {
+                    MessageList(state)
+                }
+            }
+            if (state.connected) {
+                InputBar(state, draft, { draft = it }, { vm.send(draft); draft = "" }, vm)
             }
         }
-        if (state.connected) {
-            InputBar(state, draft, { draft = it }, { vm.send(draft); draft = "" }, vm)
+        AnimatedVisibility(
+            visible = drawer,
+            enter = slideInHorizontally { -it },
+            exit = slideOutHorizontally { -it }
+        ) {
+            Drawer(state, vm, onClose = { drawer = false }, onOpenTerminal = onOpenTerminal)
         }
-    }
-    AnimatedVisibility(
-        visible = drawer,
-        enter = slideInHorizontally { -it },
-        exit = slideOutHorizontally { -it }
-    ) {
-        Drawer(state, vm, onClose = { drawer = false }, onOpenTerminal = onOpenTerminal)
-    }
     }
 }
 
 @Composable
-private fun TopBar(state: ChatState, onMenu: () -> Unit) {
+private fun TopBar(state: ChatState, onMenu: () -> Unit, onNewChat: () -> Unit) {
+    val model = state.models.firstOrNull { it.slug == state.selectedModel }?.displayName
+    val subtitle = when {
+        state.busy -> state.status
+        !state.connected -> "Belum terhubung"
+        state.status != "Siap" && state.status.isNotBlank() -> state.status
+        else -> model ?: "Belum ada model"
+    }
     Row(
-        Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 4.dp),
+        Modifier.fillMaxWidth().padding(horizontal = Space.md, vertical = Space.sm),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        IconButton(onClick = onMenu) { Icon(Icons.Default.Menu, "Menu", tint = TextMain) }
-        Text(
-            if (state.status == "Siap") "" else state.status,
-            color = Muted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
-            textAlign = TextAlign.Center, modifier = Modifier.weight(1f)
+        IconCircleButton(Icons.Rounded.Menu, "Menu", onMenu, tone = Tone.Ghost)
+        Column(Modifier.weight(1f).padding(horizontal = Space.sm), horizontalAlignment = Alignment.CenterHorizontally) {
+            Text(stringResource(R.string.app_name), style = MaterialTheme.typography.titleMedium, color = TextMain)
+            Text(
+                subtitle, style = MaterialTheme.typography.bodySmall,
+                color = if (state.busy) Accent else Muted, maxLines = 1, overflow = TextOverflow.Ellipsis
+            )
+        }
+        IconCircleButton(
+            Icons.Rounded.EditNote, "Obrolan baru", onNewChat, tone = Tone.Ghost,
+            enabled = state.connected && !state.busy && state.messages.isNotEmpty()
         )
-        Spacer(Modifier.width(48.dp))
     }
 }
 
 @Composable
 private fun EmptyState(state: ChatState, onConnect: () -> Unit) {
     Column(
-        Modifier.fillMaxSize().padding(24.dp),
+        Modifier.fillMaxSize().padding(Space.xl),
         verticalArrangement = Arrangement.Center,
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Logo(56)
-        Spacer(Modifier.height(16.dp))
+        Logo(64)
+        Spacer(Modifier.height(Space.lg))
         Text(
             if (state.connected) greeting(state.name) else "Hubungkan akun ChatGPT",
-            color = TextMain, fontSize = 28.sp, fontFamily = FontFamily.Serif, textAlign = TextAlign.Center
+            style = MaterialTheme.typography.headlineSmall, color = TextMain, textAlign = TextAlign.Center
         )
         if (!state.connected) {
-            Spacer(Modifier.height(20.dp))
-            Button(
-                onClick = onConnect,
-                colors = ButtonDefaults.buttonColors(containerColor = TextMain, contentColor = Bg)
-            ) { Text(if (state.busy) "Batal" else "Connect") }
+            Spacer(Modifier.height(Space.sm))
+            Text(
+                "Masuk dengan akun ChatGPT untuk mulai mengobrol.",
+                style = MaterialTheme.typography.bodyMedium, color = Muted, textAlign = TextAlign.Center
+            )
+            if (state.status.isNotBlank() && state.status != "Belum terhubung") {
+                Spacer(Modifier.height(Space.md))
+                Text(state.status, style = MaterialTheme.typography.bodySmall, color = Muted, textAlign = TextAlign.Center)
+            }
+            Spacer(Modifier.height(Space.xl))
+            if (state.busy) PillButton("Batal", onConnect, tone = Tone.Neutral)
+            else PillButton("Connect", onConnect, icon = Icons.AutoMirrored.Rounded.Login)
         }
     }
 }
@@ -124,16 +137,6 @@ private fun EmptyState(state: ChatState, onConnect: () -> Unit) {
 private fun greeting(name: String): String {
     val first = name.trim().substringBefore(' ')
     return if (first.isBlank() || name == "Akun ChatGPT") "Ada apa nih?" else "Ada apa nih, $first?"
-}
-
-@Composable
-private fun Logo(size: Int) {
-    Box(
-        Modifier.size(size.dp).clip(CircleShape).background(Accent.copy(alpha = 0.15f)),
-        contentAlignment = Alignment.Center
-    ) {
-        Text(">_", color = Accent, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold, fontSize = (size / 2.6).sp)
-    }
 }
 
 @Composable
@@ -145,8 +148,8 @@ private fun MessageList(state: ChatState) {
     LazyColumn(
         state = list,
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(16.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
+        contentPadding = PaddingValues(horizontal = Space.lg, vertical = Space.sm),
+        verticalArrangement = Arrangement.spacedBy(Space.xl)
     ) {
         items(state.messages, key = { it.id }) { message ->
             MessageItem(message, waiting = state.busy && message.id == state.messages.last().id)
@@ -157,19 +160,17 @@ private fun MessageList(state: ChatState) {
 @Composable
 private fun MessageItem(message: Message, waiting: Boolean) {
     if (message.fromUser) {
-        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) {
+        Box(Modifier.fillMaxWidth().padding(start = 48.dp), contentAlignment = Alignment.CenterEnd) {
             SelectionContainer {
                 Text(
-                    message.text, color = TextMain, fontSize = 15.sp,
-                    modifier = Modifier.widthIn(max = 300.dp)
-                        .background(Field, RoundedCornerShape(18.dp))
-                        .padding(horizontal = 14.dp, vertical = 10.dp)
+                    message.text, style = MaterialTheme.typography.bodyLarge, color = TextMain,
+                    modifier = Modifier.clip(RoundedCornerShape(Radius.md)).background(Field)
+                        .padding(horizontal = Space.lg, vertical = Space.md)
                 )
             }
         }
     } else {
-        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            if (message.text.isEmpty() && message.steps.isEmpty() && waiting) Logo(28)
+        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(Space.sm)) {
             // Teks dipotong di posisi setiap perintah, supaya catatan muncul sesuai urutan kejadian.
             var pos = 0
             message.steps.sortedBy { it.at }.forEach { step ->
@@ -179,7 +180,8 @@ private fun MessageItem(message: Message, waiting: Boolean) {
                 pos = at
             }
             AssistantText(message.text.substring(pos))
-            message.error?.let { Text(it, color = MaterialTheme.colorScheme.error, fontSize = 13.sp) }
+            if (waiting && message.steps.none { it.running } && message.text.substring(pos).isBlank()) TypingDots()
+            message.error?.let { ErrorNote(it) }
         }
     }
 }
@@ -189,7 +191,7 @@ private fun AssistantText(text: String) {
     val trimmed = text.trim()
     if (trimmed.isEmpty()) return
     SelectionContainer {
-        Text(markdown(trimmed), color = TextMain, fontSize = 15.sp, lineHeight = 22.sp)
+        Text(markdown(trimmed), style = MaterialTheme.typography.bodyLarge, color = TextMain)
     }
 }
 
@@ -199,30 +201,53 @@ private fun StepNote(step: Step) {
     val failed = !step.running && step.exitCode != 0
     val color = when {
         step.running -> Muted
-        failed -> MaterialTheme.colorScheme.error
+        failed -> Danger
         else -> Accent
     }
     val status = when {
-        step.running -> "berjalan..."
-        step.note != null && failed -> "gagal (exit ${step.exitCode}) · ${step.note}"
-        failed -> "gagal (exit ${step.exitCode})"
-        else -> "selesai"
+        step.running -> "Berjalan..."
+        failed && step.note != null -> "Gagal (exit ${step.exitCode}) · ${step.note}"
+        failed -> "Gagal (exit ${step.exitCode})"
+        else -> "Selesai"
     }
-    Row(verticalAlignment = Alignment.Top) {
-        if (step.running) {
-            CircularProgressIndicator(Modifier.padding(top = 2.dp).size(12.dp), color = Muted, strokeWidth = 1.5.dp)
-        } else {
-            Text(if (failed) "✕" else "✓", color = color, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+    val firstLine = step.command.lineSequence().first()
+    Row(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(Radius.sm)).background(Field)
+            .padding(horizontal = Space.md, vertical = Space.sm),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(
+            Modifier.size(20.dp).clip(CircleShape).background(color.copy(alpha = 0.16f)),
+            contentAlignment = Alignment.Center
+        ) {
+            when {
+                step.running -> CircularProgressIndicator(Modifier.size(12.dp), color = Muted, strokeWidth = 1.5.dp)
+                failed -> Icon(Icons.Rounded.Close, null, tint = color, modifier = Modifier.size(14.dp))
+                else -> Icon(Icons.Rounded.Check, null, tint = color, modifier = Modifier.size(14.dp))
+            }
         }
-        Spacer(Modifier.width(8.dp))
+        Spacer(Modifier.width(Space.md))
         Column(Modifier.weight(1f)) {
             Text(
-                "$ " + step.command.lineSequence().first() + if (step.command.contains('\n')) " …" else "",
-                color = TextMain.copy(alpha = 0.85f), fontFamily = FontFamily.Monospace, fontSize = 13.sp,
+                "$ " + firstLine + if (step.command.contains('\n')) " …" else "",
+                style = MaterialTheme.typography.bodySmall, fontFamily = Mono, color = TextMain,
                 maxLines = 2, overflow = TextOverflow.Ellipsis
             )
-            Text(status, color = color, fontSize = 12.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(status, style = MaterialTheme.typography.labelSmall, color = color, maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
+    }
+}
+
+@Composable
+private fun ErrorNote(text: String) {
+    Row(
+        Modifier.padding(top = Space.sm).fillMaxWidth().clip(RoundedCornerShape(Radius.sm))
+            .background(Danger.copy(alpha = 0.10f)).padding(Space.md),
+        verticalAlignment = Alignment.Top
+    ) {
+        Icon(Icons.Rounded.ErrorOutline, null, tint = Danger, modifier = Modifier.size(Size.iconSmall))
+        Spacer(Modifier.width(Space.sm))
+        Text(text, style = MaterialTheme.typography.bodySmall, color = Danger)
     }
 }
 
@@ -234,68 +259,55 @@ private fun InputBar(
     onSend: () -> Unit,
     vm: ChatViewModel
 ) {
-    val shape = RoundedCornerShape(28.dp)
+    val shape = RoundedCornerShape(Radius.lg + 4.dp)
     Row(
-        Modifier.padding(12.dp).fillMaxWidth().clip(shape).background(Field)
-            .border(1.dp, Line, shape).padding(6.dp),
+        Modifier.padding(horizontal = Space.md, vertical = Space.sm).fillMaxWidth().clip(shape)
+            .background(Field).border(1.dp, Line, shape).padding(Space.xs + 2.dp),
         verticalAlignment = Alignment.Bottom
     ) {
         PlusMenu(state, vm)
         BasicTextField(
             value = draft,
             onValueChange = onDraft,
-            textStyle = TextStyle(color = TextMain, fontSize = 17.sp),
+            textStyle = MaterialTheme.typography.bodyLarge.copy(color = TextMain),
             cursorBrush = SolidColor(Accent),
             maxLines = 6,
-            modifier = Modifier.weight(1f).padding(horizontal = 12.dp, vertical = 11.dp),
+            modifier = Modifier.weight(1f).padding(horizontal = Space.md, vertical = 10.dp),
             decorationBox = { inner ->
                 Box {
-                    if (draft.isEmpty()) Text("Chat dengan ChatGPT", color = Muted, fontSize = 17.sp)
+                    if (draft.isEmpty()) Text("Chat dengan ChatGPT", style = MaterialTheme.typography.bodyLarge, color = Muted)
                     inner()
                 }
             }
         )
-        SendButton(state, draft, onSend, vm)
+        if (state.busy) {
+            IconCircleButton(Icons.Rounded.Stop, "Hentikan", vm::stop, tone = Tone.Neutral)
+        } else {
+            IconCircleButton(
+                Icons.Rounded.ArrowUpward, "Kirim", onSend, tone = Tone.Primary,
+                enabled = draft.isNotBlank() && state.selectedModel.isNotBlank()
+            )
+        }
     }
-}
-
-@Composable
-internal fun CircleButton(
-    onClick: () -> Unit,
-    color: Color,
-    enabled: Boolean = true,
-    content: @Composable () -> Unit
-) {
-    Box(
-        Modifier.size(44.dp).clip(CircleShape).background(color).clickable(enabled = enabled, onClick = onClick),
-        contentAlignment = Alignment.Center
-    ) { content() }
 }
 
 @Composable
 private fun PlusMenu(state: ChatState, vm: ChatViewModel) {
     var open by remember { mutableStateOf(false) }
     Box {
-        CircleButton(onClick = { open = true }, color = Chip, enabled = !state.busy) {
-            Icon(Icons.Default.Add, "Opsi", tint = TextMain)
-        }
-        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
-            DropdownMenuItem(text = { Text("Chat baru") }, onClick = { vm.newChat(); open = false })
-            DropdownMenuItem(text = { Text("Refresh daftar model") }, onClick = { vm.loadModels(); open = false })
+        IconCircleButton(Icons.Rounded.Add, "Opsi", { open = true }, tone = Tone.Neutral, enabled = !state.busy)
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }, shape = RoundedCornerShape(Radius.md)) {
+            MenuItem(Icons.Rounded.EditNote, "Obrolan baru") { vm.newChat(); open = false }
+            MenuItem(Icons.Rounded.Refresh, "Muat ulang daftar model") { vm.loadModels(); open = false }
         }
     }
 }
 
 @Composable
-private fun SendButton(state: ChatState, draft: String, onSend: () -> Unit, vm: ChatViewModel) {
-    if (state.busy) {
-        CircleButton(onClick = vm::stop, color = TextMain) {
-            Box(Modifier.size(14.dp).background(Bg, RoundedCornerShape(3.dp)))
-        }
-    } else {
-        val ready = draft.isNotBlank() && state.selectedModel.isNotBlank()
-        CircleButton(onClick = onSend, color = if (ready) TextMain else Chip, enabled = ready) {
-            Icon(Icons.AutoMirrored.Filled.Send, "Kirim", tint = if (ready) Bg else Muted)
-        }
-    }
+internal fun MenuItem(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, color: androidx.compose.ui.graphics.Color = TextMain, onClick: () -> Unit) {
+    DropdownMenuItem(
+        text = { Text(label, style = MaterialTheme.typography.bodyMedium, color = color) },
+        leadingIcon = { Icon(icon, null, tint = color, modifier = Modifier.size(Size.iconSmall + 2.dp)) },
+        onClick = onClick
+    )
 }
