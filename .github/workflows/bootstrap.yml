@@ -114,8 +114,10 @@ jobs:
         run: |
           set -euo pipefail
           if [ "$MODE" = bootstrap ]; then
-            echo "Bootstrap $ARCH + $ADD"
-            ./scripts/run-docker.sh ./shellgpt/in-container.sh ./scripts/build-bootstraps.sh --architectures "$ARCH" --add "$ADD"
+            extra=()
+            [ -n "$ADD" ] && extra=(--add "$ADD")
+            echo "Bootstrap $ARCH ${ADD:++ $ADD}"
+            ./scripts/run-docker.sh ./shellgpt/in-container.sh ./scripts/build-bootstraps.sh --architectures "$ARCH" "${extra[@]}"
           else
             echo "Paket: $PKGS"
             # -I: dependensi yang sudah ada di repo ShellGPT diunduh, sisanya dibangun.

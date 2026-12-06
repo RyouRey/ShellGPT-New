@@ -60,8 +60,8 @@ Buka **Actions → ShellGPT bootstrap → Run workflow**.
 
 | Urutan | mode | Input | Isi |
 |---|---|---|---|
-| 1 | `bootstrap` | `bootstrap_add` kosong | Paket dasar Termux + `python, python-pip, git, curl, wget, nano, zip, unzip, make` (dari `config.env`) |
-| 2 | `packages` | `@list` | Paket di `packages.txt` yang belum ada di repo |
+| 1 | `bootstrap` | `bootstrap_add` kosong | Paket dasar Termux saja (bootstrap ramping) |
+| 2 | `packages` | `@list` | Paket di `packages.txt` (python, git, curl, …) yang belum ada di repo; dipasang di aplikasi dengan `pkg install` |
 | 3 | `packages` | `libllvm` | clang/LLVM. Sangat lama, jalankan sendirian |
 
 - Setiap run maksimal **±6 jam** (batas GitHub). Bila sebuah run kehabisan
