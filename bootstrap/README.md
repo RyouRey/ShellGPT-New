@@ -93,6 +93,12 @@ tab Actions.
   - `bootstrap-aarch64.zip.json`: ringkasan dan peringatan
   - `termux-packages-commit.txt`: commit termux-packages yang dipakai
 
+`command-not-found` (saran "perintah X ada di paket Y") membangun databasenya
+dari `Contents-aarch64.gz` repo ini. Pada build pertama repo masih kosong, jadi
+databasenya kosong. Setelah paket-paket terbit, jalankan mode `packages` dengan
+input `command-not-found` dan `force` aktif; aplikasi mendapatkannya lewat
+`pkg upgrade`.
+
 `postprocess-bootstrap.py` menolak bootstrap yang `bin/bash`, `bin/apt`, atau
 `bin/dpkg`-nya masih berisi `/data/data/com.termux/`.
 

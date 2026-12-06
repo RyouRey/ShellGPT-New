@@ -14,7 +14,7 @@ FPR=$(gpg --with-colons --list-keys | awk -F: '/^fpr/{print $10;exit}')
 gpg --batch --export "$FPR" > "$T/pub.gpg"; pass "$FPR"
 
 echo "[2] prepare-termux-packages.sh"
-tp=$T/tp; mkdir -p "$tp"/{scripts,packages/{termux-keyring,termux-tools,apt,bash},x11-packages,root-packages}
+tp=$T/tp; mkdir -p "$tp"/{scripts,packages/{termux-keyring,termux-tools,command-not-found,apt,bash},x11-packages,root-packages}
 touch "$tp/build-package.sh"
 cat > "$tp/scripts/properties.sh" <<'P'
 TERMUX_APP__PACKAGE_NAME="com.termux"
@@ -36,6 +36,7 @@ cat > "$tp/repo.json" <<'J'
 J
 printf 'TERMUX_PKG_VERSION=1\n' > "$tp/packages/termux-keyring/build.sh"
 printf 'TERMUX_PKG_VERSION=1\n' > "$tp/packages/termux-tools/build.sh"
+printf 'TERMUX_PKG_VERSION=1\ntermux_step_pre_configure() {\n\t:\n}\n' > "$tp/packages/command-not-found/build.sh"
 printf 'TERMUX_PKG_VERSION=1\ntermux_step_post_make_install() {\n\techo "deb https://packages-cf.termux.dev/apt/termux-main/ stable main" > x\n}\n' > "$tp/packages/apt/build.sh"
 "$ROOT/scripts/prepare-termux-packages.sh" "$tp" "$PKG" "$BASE" "$T/pub.gpg" > "$T/prep.log" || { cat "$T/prep.log"; die prepare; }
 grep -q "^TERMUX_REPO__PREFIX=\"/data/data/$PKG/files/usr\"" "$tp/scripts/properties.sh" && pass "properties.sh"
@@ -55,6 +56,12 @@ cmp -s "$tp/shellgpt/shellgpt.gpg" "$T/pub.gpg" && [ -x "$tp/shellgpt/in-contain
   termux_error_exit() { echo "$*"; exit 1; }
   TERMUX_PKG_MASSAGEDIR=$T/massage2 TERMUX_SCRIPTDIR=$tp; . "$tp/packages/termux-keyring/build.sh"; termux_step_post_massage
   cmp -s "$d/shellgpt.gpg" "$T/pub.gpg" ) && pass "hook termux-keyring jalan"
+# Hook command-not-found: 404 dianggap kosong (pola baris asli generate-db.js v3.5.0).
+( s=$T/cnf; mkdir -p "$s"
+  printf '  if (!response.ok) {\n    throw new Error(`${url} returned ${response.status}`);\n  }\n' > "$s/generate-db.js"
+  termux_error_exit() { echo "$*"; exit 1; }
+  TERMUX_PKG_SRCDIR=$s; . "$tp/packages/command-not-found/build.sh"; termux_step_post_get_source
+  grep -q 'response.status === 404' "$s/generate-db.js" && grep -q 'throw new Error' "$s/generate-db.js" ) && pass "hook command-not-found jalan"
 # Format properties.sh yang tidak dikenal harus gagal.
 sed -i 's/^TERMUX_APP__PACKAGE_NAME=.*/TERMUX_APP__PACKAGE_NAME="x.y"/' "$tp/scripts/properties.sh"
 "$ROOT/scripts/prepare-termux-packages.sh" "$tp" "$PKG" "$BASE" "$T/pub.gpg" >/dev/null 2>&1 && die "harusnya gagal" || pass "format asing ditolak"
@@ -78,6 +85,7 @@ gpgv --keyring "$T/pub.gpg" "$R/InRelease" 2>/dev/null && gpgv --keyring "$T/pub
 # Hash di Release cocok dengan file.
 ( cd "$R"; awk '/^SHA256:/{f=1;next} /^[A-Z]/{f=0} f{print $1"  "$3}' Release | sha256sum -c --quiet ) && pass "hash Release cocok"
 xz -dc "$R/main/binary-aarch64/Packages.xz" | cmp -s - "$R/main/binary-aarch64/Packages" && pass "Packages.xz"
+zcat "$R/Contents-aarch64.gz" | grep -qx "data/data/$PKG/files/usr/bin/python python" && grep -q 'Contents-aarch64.gz' "$R/Release" && pass "Contents-aarch64.gz"
 # Filename menunjuk file yang ada.
 while read -r f; do [ -f "$T/site/termux-main/$f" ] || die "hilang $f"; done < <(awk '/^Filename:/{print $2}' "$R/main/binary-aarch64/Packages")
 pass "Filename valid ($(awk '/^Filename:/{print $2}' "$R/main/binary-aarch64/Packages" | tr '\n' ' '))"

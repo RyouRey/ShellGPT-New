@@ -6,6 +6,7 @@ Struktur yang dihasilkan, satu per channel di repo.json:
     <site>/<nama-channel>/pool/<komponen>/<huruf>/<paket>/<file>.deb
     <site>/<nama-channel>/dists/<distribusi>/<komponen>/binary-<arch>/Packages{,.gz,.xz}
     <site>/<nama-channel>/dists/<distribusi>/{Release,InRelease,Release.gpg}
+    <site>/<nama-channel>/dists/<distribusi>/Contents-<arch>.gz   (baris "path paket")
 
 Semua .deb baru dimasukkan ke channel utama (direktori "packages" di repo.json).
 Versi lama dari paket yang sama dengan arsitektur yang sama dihapus.
@@ -22,6 +23,7 @@ import os
 import shutil
 import subprocess
 import sys
+import tarfile
 from pathlib import Path
 
 MAX_FILE = 95 * 1024 * 1024  # batas aman di bawah 100 MB per file GitHub
@@ -87,6 +89,40 @@ def add_debs(channel: Path, comp: str, debs: list) -> list:
     return skipped
 
 
+def deb_files(deb: Path) -> list:
+    """Path file (bukan direktori) di dalam .deb, tanpa awalan "./"."""
+    proc = subprocess.Popen(["dpkg-deb", "--fsys-tarfile", str(deb)], stdout=subprocess.PIPE)
+    names = []
+    with tarfile.open(fileobj=proc.stdout, mode="r|*") as tar:
+        for m in tar:
+            if not m.isdir():
+                names.append(m.name[2:] if m.name.startswith("./") else m.name.lstrip("/"))
+    if proc.wait() != 0:
+        fail(f"gagal membaca isi {deb.name}")
+    return names
+
+
+def write_contents(channel: Path, dist_dir: Path, arch: str) -> None:
+    """Contents-<arch>.gz dengan format yang dibaca command-not-found: "path paket" per baris."""
+    cache_path = channel / "contents-cache.json"
+    try:
+        cache = json.loads(cache_path.read_text())
+    except (FileNotFoundError, ValueError):
+        cache = {}
+    fresh, lines = {}, []
+    for deb in sorted(channel.glob("pool/**/*.deb")):
+        key = f"{deb.relative_to(channel).as_posix()}:{deb.stat().st_size}"
+        entry = cache.get(key)
+        if entry is None:
+            entry = {"package": field(control(deb), "Package"), "files": deb_files(deb)}
+        fresh[key] = entry
+        lines += [f"{f} {entry['package']}" for f in entry["files"]]
+    cache_path.write_text(json.dumps(fresh, separators=(",", ":")))
+    data = ("\n".join(sorted(lines)) + "\n").encode() if lines else b""
+    with gzip.GzipFile(dist_dir / f"Contents-{arch}.gz", "wb", mtime=0) as f:
+        f.write(data)
+
+
 def write_indexes(channel: Path, dist: str, comp: str, arch: str, origin: str) -> Path:
     paragraphs = []
     for deb in sorted(channel.glob("pool/**/*.deb"), key=lambda p: (p.parent.name, p.name)):
@@ -108,8 +144,10 @@ def write_indexes(channel: Path, dist: str, comp: str, arch: str, origin: str) -
     with gzip.GzipFile(binary / "Packages.gz", "wb", mtime=0) as f:
         f.write(data)
     (binary / "Packages.xz").write_bytes(lzma.compress(data))
+    write_contents(channel, dist_dir, arch)
 
-    files = sorted(p for p in dist_dir.rglob("*") if p.is_file() and p.parent != dist_dir)
+    signed = {"Release", "InRelease", "Release.gpg"}
+    files = sorted(p for p in dist_dir.rglob("*") if p.is_file() and not (p.parent == dist_dir and p.name in signed))
     lines = [
         f"Origin: {origin}",
         f"Label: {origin}",

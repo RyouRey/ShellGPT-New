@@ -76,25 +76,34 @@ cp "$KEY" shellgpt/shellgpt.gpg
 cp "$HERE/in-container.sh" shellgpt/in-container.sh
 chmod +x shellgpt/in-container.sh
 
-add_hook() { # <direktori paket> <isi fungsi>
+add_hook() { # <direktori paket> <nama fungsi termux_step_*> <isi fungsi>
   local b="$1/build.sh"
   [ -f "$b" ] || fail "$b tidak ada"
-  grep -q 'SHELLGPT-HOOK' "$b" && return 0
-  grep -q 'termux_step_post_massage' "$b" && fail "$b sudah punya termux_step_post_massage; hook perlu digabung manual"
-  printf '\n# SHELLGPT-HOOK: ditambahkan oleh prepare-termux-packages.sh\ntermux_step_post_massage() {\n%s\n}\n' "$2" >> "$b"
+  grep -q "SHELLGPT-HOOK $2" "$b" && return 0
+  grep -qE "^$2\(\)" "$b" && fail "$b sudah punya $2; hook perlu digabung manual"
+  printf '\n# SHELLGPT-HOOK %s: ditambahkan oleh prepare-termux-packages.sh\n%s() {\n%s\n}\n' "$2" "$2" "$3" >> "$b"
   bash -n "$b" || fail "sintaks $b rusak setelah hook"
-  echo "Hook ditambahkan: $b"
+  echo "Hook $2 ditambahkan: $b"
 }
 
-add_hook packages/termux-keyring '	local d
+add_hook packages/termux-keyring termux_step_post_massage '	local d
 	d=$(find "$TERMUX_PKG_MASSAGEDIR" -type d -path "*/etc/apt/trusted.gpg.d" | head -n 1)
 	[ -n "$d" ] || termux_error_exit "ShellGPT: direktori etc/apt/trusted.gpg.d tidak ditemukan di massage dir"
 	install -m 600 "$TERMUX_SCRIPTDIR/shellgpt/shellgpt.gpg" "$d/shellgpt.gpg"'
 
 # URL repo di termux-tools berasal dari tarball sumbernya, jadi diganti setelah dipasang.
-add_hook packages/termux-tools '	local f
+add_hook packages/termux-tools termux_step_post_massage '	local f
 	grep -rlIE "https://[A-Za-z0-9.-]*termux\.(dev|org)/apt/" "$TERMUX_PKG_MASSAGEDIR" | while read -r f; do
 		sed -i -E "s#https://packages(-cf)?\.termux\.(dev|org)/apt/#'"$BASE"'/#g" "$f"
 	done'
+
+# command-not-found membangun databasenya dari Contents-<arch>.gz repo ShellGPT.
+# Saat repo belum berisi (build bootstrap pertama), 404 dianggap daftar kosong.
+# Setelah repo terisi, bangun ulang command-not-found (mode packages, force) agar databasenya lengkap.
+add_hook packages/command-not-found termux_step_post_get_source '	local f="$TERMUX_PKG_SRCDIR/generate-db.js"
+	local before="    throw new Error(\`\${url} returned \${response.status}\`);"
+	[ "$(grep -cF "$before" "$f")" = 1 ] || termux_error_exit "ShellGPT: pola fetchURL di generate-db.js berubah"
+	sed -i "s|^    throw new Error(\`\${url} returned \${response.status}\`);|    if (response.status === 404) { console.warn(\`\${url} returned 404; ShellGPT: dianggap kosong\`); return (await import(\"node:zlib\")).gzipSync(Buffer.alloc(0)); }\n&|" "$f"
+	grep -qF "ShellGPT: dianggap kosong" "$f" || termux_error_exit "ShellGPT: tambalan generate-db.js gagal"'
 
 echo "Persiapan termux-packages selesai untuk $PKG -> $BASE"
