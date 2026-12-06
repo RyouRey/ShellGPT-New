@@ -40,7 +40,7 @@ import java.util.Calendar
 
 /** Menu samping layar penuh. */
 @Composable
-fun Drawer(state: ChatState, vm: ChatViewModel, onClose: () -> Unit, onOpenTerminal: () -> Unit) {
+fun Drawer(state: ChatState, vm: ChatViewModel, onClose: () -> Unit) {
     val groups = remember(state.conversations) { groupByDate(state.conversations.filter { it.messages.isNotEmpty() }) }
 
     Box(Modifier.fillMaxSize().background(Bg).safeDrawingPadding()) {
@@ -52,10 +52,10 @@ fun Drawer(state: ChatState, vm: ChatViewModel, onClose: () -> Unit, onOpenTermi
             item { Spacer(Modifier.height(12.dp)); SettingsCard(state, vm) }
             item {
                 Spacer(Modifier.height(12.dp))
-                // Pustaka, Proyek, dan Plugin belum punya fungsi.
+                // Branch main-test: tanpa Termux; tombol menu ini belum punya fungsi.
                 DrawerItem(Icons.AutoMirrored.Outlined.LibraryBooks, "Pustaka") {}
                 DrawerItem(Icons.Outlined.Folder, "Proyek") {}
-                DrawerItem(Icons.Outlined.Terminal, "Terminal") { onClose(); onOpenTerminal() }
+                DrawerItem(Icons.Outlined.Terminal, "Terminal") {}
                 DrawerItem(Icons.Outlined.Extension, "Plugin") {}
                 HorizontalDivider(Modifier.padding(vertical = 12.dp), color = Line)
             }
@@ -109,7 +109,7 @@ private fun Header(onClose: () -> Unit) {
             contentAlignment = Alignment.Center
         ) { Text(">_", color = Accent, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold, fontSize = 14.sp) }
         Spacer(Modifier.width(12.dp))
-        Text("ShellGPT", color = TextMain, fontSize = 24.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+        Text("ShellGPT-Test", color = TextMain, fontSize = 24.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
         Box(
             Modifier.size(42.dp).clip(CircleShape).background(Field).clickable(onClick = onClose),
             contentAlignment = Alignment.Center

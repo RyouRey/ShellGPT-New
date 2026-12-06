@@ -1,3 +1,8 @@
+> **Branch `main-test` (ShellGPT-Test):** branch untuk menguji fitur di luar Termux.
+> Kode Termux, bootstrap, dan workflow-nya dihapus di branch ini. Aplikasinya bernama
+> **ShellGPT-Test** dengan package `com.suirei.shellgpt.test`, sehingga bisa terpasang
+> berdampingan dengan ShellGPT (login dan riwayat chat terpisah). targetSdk 35.
+
 <div align="center">
 
 # ShellGPT
