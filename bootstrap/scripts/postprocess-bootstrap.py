@@ -15,6 +15,7 @@ Penyesuaian (dicatat sebagai peringatan bila perlu diubah):
 Juga menulis file .sha256 dan .json berisi ringkasan.
 """
 import argparse
+import copy
 import hashlib
 import json
 import re
@@ -123,12 +124,15 @@ def main() -> None:
         fail(f"{kpath} berbeda dengan keys/shellgpt.gpg")
     add["etc/profile.d/shellgpt.sh"] = PROFILE
 
+    status = src.read("var/lib/dpkg/status").decode(errors="replace") if "var/lib/dpkg/status" in entries else ""
+    installed = sorted(l.split(":", 1)[1].strip() for l in status.splitlines() if l.startswith("Package:"))
+
     a.output.parent.mkdir(parents=True, exist_ok=True)
     with zipfile.ZipFile(a.output, "w", zipfile.ZIP_DEFLATED, compresslevel=9) as out:
         for n in names:
             if n in add:
                 continue
-            out.writestr(entries[n], replace.get(n, src.read(n)))
+            out.writestr(copy.copy(entries[n]), replace.get(n, src.read(n)))
         for n, data in add.items():
             info = zipfile.ZipInfo(n, date_time=(2026, 1, 1, 0, 0, 0))
             info.external_attr = 0o100600 << 16
@@ -143,6 +147,7 @@ def main() -> None:
         "size": a.output.stat().st_size,
         "entries": len(names) + len([n for n in add if n not in entries]),
         "sources_line": a.sources_line.strip(),
+        "packages": installed,
         "warnings": warnings,
     }
     a.output.with_name(a.output.name + ".json").write_text(json.dumps(summary, indent=2, ensure_ascii=False) + "\n")

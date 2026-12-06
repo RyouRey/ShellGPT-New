@@ -134,6 +134,22 @@ PY
   echo "Second stage diisi package manager & arsitektur: $BB"
 fi
 
+# build-bootstraps.sh mengekstrak semua .deb di output/, termasuk dependensi build
+# (python, perl, docbook). Sisakan paket bootstrap + dependensi runtime sebelum ekstraksi.
+old3='		extract_debs "$TERMUX_ARCH" || return $?'
+new3='		python3 "$TERMUX_SCRIPTDIR/shellgpt/bootstrap-closure.py" "$TERMUX_BUILT_DEBS_DIRECTORY" "$TERMUX_ARCH" "${PACKAGES[@]}" || return $?'
+if ! grep -qF "bootstrap-closure.py" "$BB"; then
+  [ "$(grep -cxF "$old3" "$BB")" = 1 ] || fail "pemanggilan extract_debs di $BB berubah"
+  python3 -I - "$BB" "$old3" "$new3" <<'PY' || fail "gagal menambal extract_debs di $BB"
+import sys
+p, old, new = sys.argv[1:4]
+s = open(p).read()
+open(p, "w").write(s.replace(old, new + "\n" + old, 1))
+PY
+  echo "Bootstrap dibatasi ke paket bootstrap + dependensi runtime: $BB"
+fi
+cp "$HERE/bootstrap-closure.py" shellgpt/bootstrap-closure.py
+
 # Mirror cadangan untuk unduhan source (nano-editor.org, ftp.gnu.org, savannah).
 D=scripts/build/termux_download.sh
 [ -f "$D" ] || fail "$D tidak ada"

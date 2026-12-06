@@ -118,7 +118,7 @@ class BootstrapInstaller(context: Context, private val env: TermuxEnvironment) {
             BootstrapExtractor.deleteTree(env.prefix)
             if (hadPrefix) Files.move(backup.toPath(), env.prefix.toPath(), StandardCopyOption.ATOMIC_MOVE)
             throw IllegalStateException(
-                "Second stage gagal (exit $code); prefix lama dipulihkan.\n" + output.takeLast(1500)
+                "Second stage gagal (exit $code); prefix lama dipulihkan.\n" + output.takeLast(4000)
             )
         }
         BootstrapExtractor.deleteTree(backup)

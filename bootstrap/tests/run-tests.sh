@@ -17,7 +17,7 @@ echo "[2] prepare-termux-packages.sh"
 tp=$T/tp; mkdir -p "$tp"/{scripts,packages/{termux-keyring,termux-tools,command-not-found,apt,bash},x11-packages,root-packages}
 touch "$tp/build-package.sh"
 mkdir -p "$tp/scripts/build"; printf 'termux_download() {\n\treturn 1\n}\n' > "$tp/scripts/build/termux_download.sh"
-printf '\tzip -r9 "${BOOTSTRAP_TMPDIR}/bootstrap-${1}.zip" ./*\n\tmv -f "${BOOTSTRAP_TMPDIR}/bootstrap-${1}.zip" "$TERMUX_PACKAGES_DIRECTORY/"\n\t\tadd_termux_bootstrap_second_stage_files "$package_arch"\n' > "$tp/scripts/build-bootstraps.sh"
+printf '\tzip -r9 "${BOOTSTRAP_TMPDIR}/bootstrap-${1}.zip" ./*\n\tmv -f "${BOOTSTRAP_TMPDIR}/bootstrap-${1}.zip" "$TERMUX_PACKAGES_DIRECTORY/"\n\t\tadd_termux_bootstrap_second_stage_files "$package_arch"\n\t\textract_debs "$TERMUX_ARCH" || return $?\n' > "$tp/scripts/build-bootstraps.sh"
 cat > "$tp/scripts/properties.sh" <<'P'
 TERMUX_APP__PACKAGE_NAME="com.termux"
 TERMUX_APP__DATA_DIR="/data/data/$TERMUX_APP__PACKAGE_NAME"
@@ -63,6 +63,8 @@ grep -q SHELLGPT-DOWNLOAD-FALLBACK "$tp/scripts/build/termux_download.sh" \
   && [ "$(grep -c SHELLGPT-DOWNLOAD-FALLBACK "$tp/scripts/build/termux_download.sh")" = 1 ] \
   && ( . "$tp/scripts/build/termux_download.sh"; declare -F termux_download_shellgpt_orig >/dev/null ) && pass "mirror cadangan unduhan"
 grep -qF '"$TERMUX_PACKAGES_DIRECTORY/output/"' "$tp/scripts/build-bootstraps.sh" && pass "ZIP bootstrap ke output/"
+grep -B1 -xF $'\t\textract_debs "$TERMUX_ARCH" || return $?' "$tp/scripts/build-bootstraps.sh" | grep -q 'bootstrap-closure.py' \
+  && [ -f "$tp/shellgpt/bootstrap-closure.py" ] && pass "closure dipanggil sebelum extract_debs"
 grep -qF 'TERMUX_PACKAGE_MANAGER="${TERMUX_PACKAGE_MANAGER:-apt}" add_termux_bootstrap_second_stage_files "$TERMUX_ARCH"' "$tp/scripts/build-bootstraps.sh" && pass "second stage diisi"
 # Hook command-not-found: 404 dianggap kosong (pola baris asli generate-db.js v3.5.0).
 ( s=$T/cnf; mkdir -p "$s"

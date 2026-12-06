@@ -3,6 +3,8 @@ package com.suirei.shellgpt.ui
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -133,7 +135,7 @@ private fun FailedCard(message: String, onRetry: () -> Unit) {
         Spacer(Modifier.height(6.dp))
         SelectionContainer {
             Text(message, color = TextMain, fontSize = 12.sp, fontFamily = FontFamily.Monospace,
-                modifier = Modifier.heightIn(max = 220.dp))
+                modifier = Modifier.heightIn(max = 320.dp).verticalScroll(rememberScrollState()))
         }
         Spacer(Modifier.height(8.dp))
         Button(onClick = onRetry, colors = ButtonDefaults.buttonColors(containerColor = TextMain, contentColor = Bg)) {
