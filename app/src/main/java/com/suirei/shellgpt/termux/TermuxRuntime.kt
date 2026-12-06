@@ -2,11 +2,16 @@ package com.suirei.shellgpt.termux
 
 import android.content.Context
 
-/** Satu instans Termux untuk seluruh aplikasi (layar Terminal dan nanti ChatGPT memakai yang sama). */
+/**
+ * Satu lingkungan Termux untuk seluruh aplikasi, dengan dua sesi bash terpisah:
+ * [shell] untuk Terminal manual dan [aiShell] untuk perintah dari ChatGPT.
+ * Keduanya memakai prefix dan home yang sama, tetapi direktori kerja dan variabelnya terpisah.
+ */
 class TermuxRuntime private constructor(context: Context) {
     val env = TermuxEnvironment(context)
     val installer = BootstrapInstaller(context, env)
     val shell = ShellSession(env)
+    val aiShell = ShellSession(env)
 
     companion object {
         @Volatile

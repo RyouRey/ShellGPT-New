@@ -13,6 +13,12 @@ import com.suirei.shellgpt.chat.Conversation
 import com.suirei.shellgpt.chat.Message
 import com.suirei.shellgpt.chat.Model
 import com.suirei.shellgpt.chat.ModelCache
+import com.suirei.shellgpt.chat.ShellTool
+import com.suirei.shellgpt.chat.Step
+import com.suirei.shellgpt.chat.textWithSteps
+import com.suirei.shellgpt.termux.TermuxRuntime
+import org.json.JSONArray
+import org.json.JSONObject
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -40,11 +46,14 @@ data class ChatState(
 }
 
 class ChatViewModel(application: Application) : AndroidViewModel(application) {
+    private companion object { const val MAX_TOOL_ROUNDS = 24 }
+
     private val store = EncryptedSiwcTokenStore(application)
     private val auth = SiwcAuthRepository(store, appName = "ShellGPT")
     private val chat = ChatRepository(store) { auth.refreshSession() }
     private val cache = ModelCache(application)
     private val chats = ChatStore(application)
+    private val shellTool = ShellTool(TermuxRuntime.get(application))
     private var job: Job? = null
 
     private val _state = MutableStateFlow(
@@ -94,20 +103,60 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
         val id = current.currentId ?: UUID.randomUUID().toString()
         val question = Message(fromUser = true, text = text)
         val answer = Message(fromUser = false, text = "")
-        val history = (current.messages + question)
-            .filter { it.text.isNotBlank() }
-            .map { (if (it.fromUser) "user" else "assistant") to it.text }
+        val input = JSONArray()
+        (current.messages + question)
+            .filter { it.text.isNotBlank() || it.steps.isNotEmpty() }
+            .forEach { m ->
+                input.put(JSONObject().put("role", if (m.fromUser) "user" else "assistant").put("content", m.textWithSteps()))
+            }
         updateConversation(id) { it + question + answer }
 
         run(
             "ChatGPT sedang menjawab...",
             onError = { message -> editMessage(id, answer.id) { it.copy(error = message) } }
         ) {
-            chat.stream(current.selectedModel, history) { delta ->
-                editMessage(id, answer.id) { it.copy(text = it.text + delta) }
+            // Putaran berulang: model boleh menjalankan perintah, lalu melanjutkan jawabannya.
+            repeat(MAX_TOOL_ROUNDS) {
+                val turn = chat.turn(current.selectedModel, shellTool.instructions, input, shellTool.definitions) { delta ->
+                    editMessage(id, answer.id) { it.copy(text = it.text + delta) }
+                }
+                if (turn.calls.isEmpty()) return@run
+                if (turn.text.isNotBlank()) input.put(JSONObject().put("role", "assistant").put("content", turn.text))
+                // Pisahkan teks sebelum dan sesudah perintah.
+                editMessage(id, answer.id) { m -> if (m.text.isBlank() || m.text.endsWith("\n\n")) m else m.copy(text = m.text + "\n\n") }
+
+                for (call in turn.calls) {
+                    input.put(
+                        JSONObject().put("type", "function_call").put("call_id", call.callId)
+                            .put("name", call.name).put("arguments", call.arguments)
+                    )
+                    var stepId: String? = null
+                    _state.update { it.copy(status = "Menjalankan perintah...") }
+                    val outcome = shellTool.execute(call) { command ->
+                        val step = Step(command = command, at = currentText(id, answer.id).length)
+                        stepId = step.id
+                        editMessage(id, answer.id) { it.copy(steps = it.steps + step) }
+                    }
+                    stepId?.let { sid ->
+                        editMessage(id, answer.id) { m ->
+                            m.copy(steps = m.steps.map { if (it.id == sid) it.copy(exitCode = outcome.exitCode, note = outcome.note) else it })
+                        }
+                    }
+                    input.put(
+                        JSONObject().put("type", "function_call_output").put("call_id", call.callId)
+                            .put("output", outcome.forModel)
+                    )
+                    persist()
+                }
+                _state.update { it.copy(status = "ChatGPT sedang menjawab...") }
             }
+            error("Berhenti setelah $MAX_TOOL_ROUNDS putaran perintah")
         }
     }
+
+    private fun currentText(conversationId: String, messageId: String): String =
+        _state.value.conversations.firstOrNull { it.id == conversationId }
+            ?.messages?.firstOrNull { it.id == messageId }?.text.orEmpty()
 
     fun stop() { job?.cancel() }
 
@@ -149,7 +198,14 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
                 result = message
                 onError?.invoke(message)
             } finally {
-                _state.update { it.copy(busy = false, status = result) }
+                _state.update { s ->
+                    s.copy(busy = false, status = result, conversations = s.conversations.map { c ->
+                        if (c.messages.none { m -> m.steps.any { it.running } }) c
+                        else c.copy(messages = c.messages.map { m ->
+                            m.copy(steps = m.steps.map { if (it.running) it.copy(exitCode = -1, note = "Dihentikan") else it })
+                        })
+                    })
+                }
                 persist()
             }
         }

@@ -6,6 +6,7 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import com.suirei.shellgpt.chat.Message
+import com.suirei.shellgpt.chat.Step
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -167,12 +168,60 @@ private fun MessageItem(message: Message, waiting: Boolean) {
             }
         }
     } else {
-        Column(Modifier.fillMaxWidth()) {
-            if (message.text.isEmpty() && waiting) Logo(28)
-            SelectionContainer {
-                Text(markdown(message.text), color = TextMain, fontSize = 15.sp, lineHeight = 22.sp)
+        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            if (message.text.isEmpty() && message.steps.isEmpty() && waiting) Logo(28)
+            // Teks dipotong di posisi setiap perintah, supaya catatan muncul sesuai urutan kejadian.
+            var pos = 0
+            message.steps.sortedBy { it.at }.forEach { step ->
+                val at = step.at.coerceIn(pos, message.text.length)
+                AssistantText(message.text.substring(pos, at))
+                StepNote(step)
+                pos = at
             }
+            AssistantText(message.text.substring(pos))
             message.error?.let { Text(it, color = MaterialTheme.colorScheme.error, fontSize = 13.sp) }
+        }
+    }
+}
+
+@Composable
+private fun AssistantText(text: String) {
+    val trimmed = text.trim()
+    if (trimmed.isEmpty()) return
+    SelectionContainer {
+        Text(markdown(trimmed), color = TextMain, fontSize = 15.sp, lineHeight = 22.sp)
+    }
+}
+
+/** Keterangan satu perintah yang dijalankan ChatGPT: tanpa layar eksekusi, hanya teks. */
+@Composable
+private fun StepNote(step: Step) {
+    val failed = !step.running && step.exitCode != 0
+    val color = when {
+        step.running -> Muted
+        failed -> MaterialTheme.colorScheme.error
+        else -> Accent
+    }
+    val status = when {
+        step.running -> "berjalan..."
+        step.note != null && failed -> "gagal (exit ${step.exitCode}) · ${step.note}"
+        failed -> "gagal (exit ${step.exitCode})"
+        else -> "selesai"
+    }
+    Row(verticalAlignment = Alignment.Top) {
+        if (step.running) {
+            CircularProgressIndicator(Modifier.padding(top = 2.dp).size(12.dp), color = Muted, strokeWidth = 1.5.dp)
+        } else {
+            Text(if (failed) "✕" else "✓", color = color, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+        }
+        Spacer(Modifier.width(8.dp))
+        Column(Modifier.weight(1f)) {
+            Text(
+                "$ " + step.command.lineSequence().first() + if (step.command.contains('\n')) " …" else "",
+                color = TextMain.copy(alpha = 0.85f), fontFamily = FontFamily.Monospace, fontSize = 13.sp,
+                maxLines = 2, overflow = TextOverflow.Ellipsis
+            )
+            Text(status, color = color, fontSize = 12.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
     }
 }

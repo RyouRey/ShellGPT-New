@@ -137,10 +137,10 @@ You describe what needs to be done. The AI determines how to do it, operates the
 | Part | Status |
 |---|---|
 | Chat with ChatGPT (Sign in with ChatGPT, streaming, chat history, model picker) | Implemented, tested on device |
-| Termux bootstrap for `com.suirei.shellgpt` | Built and verified: slim base set of 83 packages, ≈33 MB ([release `bootstrap-20261206-1636`](https://github.com/RyouRey/ShellGPT-New/releases/tag/bootstrap-20261206-1636)); not yet tested on a device |
-| ShellGPT apt repository (GitHub Pages, GPG-signed) | Base packages published to the `gh-pages` branch (190 packages) |
-| Internal Termux runtime inside the app | Implemented: bootstrap installer and a manual Terminal screen (drawer → Terminal); not yet tested on a device |
-| AI command execution (Execution Controller) | Not implemented yet |
+| Termux bootstrap for `com.suirei.shellgpt` | Built and verified: slim base set of 83 packages, ≈33 MB ([release `bootstrap-20261206-1636`](https://github.com/RyouRey/ShellGPT-New/releases/tag/bootstrap-20261206-1636)); tested on device |
+| ShellGPT apt repository (GitHub Pages, GPG-signed) | Live on GitHub Pages; `pkg update` and `pkg install python` work on device. More packages are being built from `bootstrap/packages.txt` |
+| Internal Termux runtime inside the app | Implemented: bootstrap installer and a manual Terminal screen (drawer → Terminal); tested on device |
+| AI command execution (Execution Controller) | Implemented, not yet tested on device: tool `run_shell` in the Responses API loop, a separate bash session for the AI, commands run automatically and appear as short text notes in the reply |
 
 The sections above describe the intended product. This table describes what exists today.
 
