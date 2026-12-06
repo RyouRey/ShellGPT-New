@@ -1,0 +1,238 @@
+name: ShellGPT bootstrap
+
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "bootstrap = bootstrap + paket dasarnya; packages = paket tertentu"
+        type: choice
+        options: [bootstrap, packages]
+        default: bootstrap
+      packages:
+        description: "Mode packages: nama paket dipisah spasi, atau @list untuk packages.txt"
+        default: "@list"
+      bootstrap_add:
+        description: "Mode bootstrap: paket tambahan dipisah koma (kosong = config.env)"
+        default: ""
+      termux_packages_ref:
+        description: "Branch, tag, atau commit termux-packages"
+        default: master
+      force:
+        description: "Bangun ulang walau paket sudah ada di repo"
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+concurrency:
+  group: shellgpt-packages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 350
+    outputs:
+      built: ${{ steps.collect.outputs.built }}
+    env:
+      MODE: ${{ inputs.mode }}
+    steps:
+      - name: Kosongkan ruang disk
+        run: |
+          df -h /
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL /usr/local/share/boost
+          sudo docker image prune -af >/dev/null || true
+          df -h /
+
+      - name: Checkout ShellGPT packages
+        uses: actions/checkout@v4
+        with:
+          path: shellgpt
+
+      - name: Konfigurasi
+        id: cfg
+        env:
+          REPO_URL_VAR: ${{ vars.SHELLGPT_REPO_URL }}
+          ADD_INPUT: ${{ inputs.bootstrap_add }}
+        run: |
+          set -euo pipefail
+          . shellgpt/bootstrap/config.env
+          owner="${GITHUB_REPOSITORY_OWNER,,}"
+          base="${REPO_URL_VAR%/}"
+          [ -n "$base" ] || base="https://${owner}.github.io/${GITHUB_REPOSITORY#*/}"
+          add="${ADD_INPUT:-$BOOTSTRAP_ADD}"
+          {
+            echo "base=$base"
+            echo "app=$APP_PACKAGE"
+            echo "arch=$ARCH"
+            echo "add=$add"
+          } >> "$GITHUB_OUTPUT"
+          echo "Repo apt   : $base"
+          echo "Package    : $APP_PACKAGE"
+          test -s shellgpt/bootstrap/keys/shellgpt.gpg || {
+            echo "::error::keys/shellgpt.gpg belum ada. Jalankan scripts/create-gpg-key.sh (lihat README)."
+            exit 1
+          }
+
+      - name: Checkout termux-packages
+        uses: actions/checkout@v4
+        with:
+          repository: termux/termux-packages
+          ref: ${{ inputs.termux_packages_ref }}
+          path: termux-packages
+
+      - name: Siapkan termux-packages
+        run: |
+          set -euo pipefail
+          git -C termux-packages rev-parse HEAD | tee termux-packages-commit.txt
+          shellgpt/bootstrap/scripts/prepare-termux-packages.sh termux-packages \
+            "${{ steps.cfg.outputs.app }}" "${{ steps.cfg.outputs.base }}" shellgpt/bootstrap/keys/shellgpt.gpg
+          rj=termux-packages/repo.json; [ -f "$rj" ] || rj=termux-packages/scripts/repo.json
+          echo "REPO_JSON=$rj" >> "$GITHUB_ENV"
+
+      - name: Tentukan paket
+        id: pkgs
+        if: inputs.mode == 'packages'
+        env:
+          PKG_INPUT: ${{ inputs.packages }}
+          FORCE: ${{ inputs.force }}
+        run: |
+          set -euo pipefail
+          args=()
+          [ "$FORCE" = true ] && args+=(--force)
+          python3 -I shellgpt/bootstrap/scripts/select-packages.py --input "$PKG_INPUT" --list shellgpt/bootstrap/packages.txt \
+            --termux-packages termux-packages --repo-json "$REPO_JSON" --arch "${{ steps.cfg.outputs.arch }}" "${args[@]}"
+
+      - name: Build
+        if: inputs.mode == 'bootstrap' || steps.pkgs.outputs.list != ''
+        working-directory: termux-packages
+        env:
+          ARCH: ${{ steps.cfg.outputs.arch }}
+          ADD: ${{ steps.cfg.outputs.add }}
+          PKGS: ${{ steps.pkgs.outputs.list }}
+        run: |
+          set -euo pipefail
+          if [ "$MODE" = bootstrap ]; then
+            echo "Bootstrap $ARCH + $ADD"
+            ./scripts/run-docker.sh ./shellgpt/in-container.sh ./scripts/build-bootstraps.sh --architectures "$ARCH" --add "$ADD"
+          else
+            echo "Paket: $PKGS"
+            # -I: dependensi yang sudah ada di repo ShellGPT diunduh, sisanya dibangun.
+            # shellcheck disable=SC2086
+            ./scripts/run-docker.sh ./shellgpt/in-container.sh ./build-package.sh -I -a "$ARCH" $PKGS
+          fi
+
+      - name: Kumpulkan hasil
+        id: collect
+        if: inputs.mode == 'bootstrap' || steps.pkgs.outputs.list != ''
+        env:
+          ARCH: ${{ steps.cfg.outputs.arch }}
+        run: |
+          set -euo pipefail
+          mkdir -p out/debs
+          if [ -d termux-packages/output ]; then
+            find termux-packages/output -name '*.deb' -exec cp -t out/debs {} +
+          fi
+          if [ -z "$(ls -A out/debs)" ]; then
+            find termux-packages -path '*/.git' -prune -o -name '*.deb' -print -exec cp -t out/debs {} +
+          fi
+          n=$(find out/debs -name '*.deb' | wc -l)
+          echo "$n file .deb"
+          [ "$n" -gt 0 ] || { echo "::error::Tidak ada .deb yang dihasilkan"; exit 1; }
+          cp "$REPO_JSON" out/repo.json
+          cp termux-packages-commit.txt out/
+
+          if [ "$MODE" = bootstrap ]; then
+            zip=$(find termux-packages -path '*/.git' -prune -o -name "bootstrap-$ARCH.zip" -print -quit)
+            [ -n "$zip" ] || { echo "::error::bootstrap-$ARCH.zip tidak ditemukan"; exit 1; }
+            line=$(jq -r '.packages | "deb \(.url) \(.distribution) \(.component)"' out/repo.json)
+            python3 -I shellgpt/bootstrap/scripts/postprocess-bootstrap.py --input "$zip" --output "out/bootstrap/bootstrap-$ARCH.zip" \
+              --package "${{ steps.cfg.outputs.app }}" --sources-line "$line" --key shellgpt/bootstrap/keys/shellgpt.gpg
+            cp termux-packages-commit.txt out/bootstrap/
+          fi
+          echo "built=true" >> "$GITHUB_OUTPUT"
+
+      - name: Upload hasil build
+        if: steps.collect.outputs.built == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: shellgpt-build
+          path: out/
+          retention-days: 7
+          if-no-files-found: error
+
+      - name: Upload bootstrap
+        if: inputs.mode == 'bootstrap' && steps.collect.outputs.built == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: shellgpt-bootstrap-${{ steps.cfg.outputs.arch }}
+          path: out/bootstrap/
+          if-no-files-found: error
+
+  publish:
+    needs: build
+    if: needs.build.outputs.built == 'true'
+    runs-on: ubuntu-24.04
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Checkout ShellGPT packages
+        uses: actions/checkout@v4
+        with:
+          path: shellgpt
+
+      - name: Ambil hasil build
+        uses: actions/download-artifact@v4
+        with:
+          name: shellgpt-build
+          path: out
+
+      - name: Impor kunci privat
+        id: key
+        env:
+          PRIVATE_KEY: ${{ secrets.SHELLGPT_GPG_PRIVATE_KEY }}
+        run: |
+          set -euo pipefail
+          [ -n "$PRIVATE_KEY" ] || { echo "::error::Secret SHELLGPT_GPG_PRIVATE_KEY belum diisi"; exit 1; }
+          printf '%s\n' "$PRIVATE_KEY" | gpg --batch --import
+          want=$(gpg --batch --with-colons --import-options show-only --import shellgpt/bootstrap/keys/shellgpt.gpg | awk -F: '/^fpr/ {print $10; exit}')
+          gpg --batch --list-secret-keys "$want" >/dev/null 2>&1 || {
+            echo "::error::Kunci privat di secret tidak cocok dengan keys/shellgpt.gpg ($want)"; exit 1; }
+          echo "fpr=$want" >> "$GITHUB_OUTPUT"
+
+      - name: Ambil cabang gh-pages
+        run: |
+          set -euo pipefail
+          url="https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+          if git ls-remote --exit-code --heads "$url" gh-pages >/dev/null; then
+            git clone --depth 1 --branch gh-pages "$url" site
+          else
+            git init -b gh-pages site
+            git -C site remote add origin "$url"
+          fi
+
+      - name: Perbarui repo apt
+        env:
+          GPG_PASSPHRASE: ${{ secrets.SHELLGPT_GPG_PASSPHRASE }}
+        run: |
+          python3 -I shellgpt/bootstrap/scripts/update-repo.py --site site --debs out/debs --repo-json out/repo.json \
+            --sign-key "${{ steps.key.outputs.fpr }}" --public-key shellgpt/bootstrap/keys/shellgpt.gpg
+
+      - name: Commit dan push
+        run: |
+          set -euo pipefail
+          cd site
+          git add -A
+          if git diff --cached --quiet; then echo "Tidak ada perubahan"; exit 0; fi
+          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+            commit -q -m "Perbarui paket (${{ inputs.mode }}, termux-packages $(cut -c1-10 ../out/termux-packages-commit.txt))"
+          git push origin gh-pages
+
+      - name: Rilis bootstrap
+        if: inputs.mode == 'bootstrap'
+        run: |
+          set -euo pipefail
+          tag="bootstrap-$(date -u +%Y%m%d-%H%M)"
+          gh release create "$tag" out/bootstrap/* --repo "$GITHUB_REPOSITORY" --title "$tag" \
+            --notes "Bootstrap ShellGPT. termux-packages $(cat out/termux-packages-commit.txt). Verifikasi dengan file .sha256."

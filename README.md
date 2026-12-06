@@ -14,3 +14,6 @@ Buka folder di Code On The Go (atau Android Studio), sync Gradle, jalankan `:app
 ## Catatan
 - Riwayat chat tidak disimpan setelah proses aplikasi ditutup.
 - "Keluar" hanya menghapus token lokal.
+
+## Bootstrap Termux
+Build bootstrap dan repo apt ShellGPT ada di folder [`bootstrap/`](bootstrap/README.md), dijalankan lewat GitHub Actions.

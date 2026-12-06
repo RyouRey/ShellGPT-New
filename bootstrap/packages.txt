@@ -1,0 +1,19 @@
+# Daftar paket yang ingin tersedia di repo apt ShellGPT.
+# Satu nama direktori termux-packages per baris (bukan nama subpaket).
+# Workflow mode "packages" dengan input "@list" membangun paket di sini
+# yang belum ada di repo. Tambahkan baris baru untuk memperluas repo.
+
+# Bahasa dan alat umum
+python
+python-pip
+git
+curl
+wget
+nano
+zip
+unzip
+make
+
+# Toolchain C/C++. clang adalah subpaket dari libllvm dan butuh waktu build
+# berjam-jam, jadi sebaiknya dijalankan sendiri dalam satu workflow.
+libllvm

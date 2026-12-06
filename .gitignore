@@ -5,3 +5,6 @@ local.properties
 *.iml
 .externalNativeBuild/
 .cxx/
+shellgpt-private.asc
+*.asc
+__pycache__/

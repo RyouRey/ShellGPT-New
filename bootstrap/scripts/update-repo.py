@@ -1,0 +1,176 @@
+#!/usr/bin/env python3
+"""Memasukkan .deb ke repo apt ShellGPT dan menyusun ulang indeksnya.
+
+Struktur yang dihasilkan, satu per channel di repo.json:
+
+    <site>/<nama-channel>/pool/<komponen>/<huruf>/<paket>/<file>.deb
+    <site>/<nama-channel>/dists/<distribusi>/<komponen>/binary-<arch>/Packages{,.gz,.xz}
+    <site>/<nama-channel>/dists/<distribusi>/{Release,InRelease,Release.gpg}
+
+Semua .deb baru dimasukkan ke channel utama (direktori "packages" di repo.json).
+Versi lama dari paket yang sama dengan arsitektur yang sama dihapus.
+Channel lain tetap diberi indeks (kosong pun) agar build-package.sh -I dan apt
+tidak gagal saat mengunduh Release-nya.
+"""
+import argparse
+import email.utils
+import gzip
+import hashlib
+import json
+import lzma
+import os
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+MAX_FILE = 95 * 1024 * 1024  # batas aman di bawah 100 MB per file GitHub
+HASHES = (("MD5Sum", "md5"), ("SHA1", "sha1"), ("SHA256", "sha256"))
+
+
+def fail(msg: str) -> None:
+    print(f"::error::update-repo: {msg}", file=sys.stderr)
+    sys.exit(1)
+
+
+def control(deb: Path) -> str:
+    out = subprocess.run(["dpkg-deb", "-f", str(deb)], check=True, capture_output=True, text=True).stdout
+    return out.strip("\n")
+
+
+def field(paragraph: str, name: str) -> str:
+    for line in paragraph.splitlines():
+        if line.lower().startswith(name.lower() + ":"):
+            return line.split(":", 1)[1].strip()
+    return ""
+
+
+def digests(path: Path) -> dict:
+    hs = {algo: hashlib.new(algo) for _, algo in HASHES}
+    with path.open("rb") as f:
+        for chunk in iter(lambda: f.read(1 << 20), b""):
+            for h in hs.values():
+                h.update(chunk)
+    return {algo: h.hexdigest() for algo, h in hs.items()}
+
+
+def pool_dir(root: Path, comp: str, package: str) -> Path:
+    initial = package[:4] if package.startswith("lib") and len(package) > 3 else package[0]
+    return root / "pool" / comp / initial / package
+
+
+def add_debs(channel: Path, comp: str, debs: list) -> None:
+    existing = {}
+    for old in channel.glob("pool/**/*.deb"):
+        c = control(old)
+        existing.setdefault((field(c, "Package"), field(c, "Architecture")), []).append(old)
+    for deb in debs:
+        if deb.stat().st_size > MAX_FILE:
+            fail(f"{deb.name} {deb.stat().st_size // 2**20} MB melebihi batas file GitHub")
+        c = control(deb)
+        pkg, arch, ver = field(c, "Package"), field(c, "Architecture"), field(c, "Version")
+        if not pkg or not arch:
+            fail(f"{deb.name}: control tidak lengkap")
+        for old in existing.pop((pkg, arch), []):
+            print(f"  hapus versi lama {old.name}")
+            old.unlink()
+        dest = pool_dir(channel, comp, pkg)
+        dest.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(deb, dest / deb.name)
+        print(f"  + {pkg} {ver} ({arch})")
+
+
+def write_indexes(channel: Path, dist: str, comp: str, arch: str, origin: str) -> Path:
+    paragraphs = []
+    for deb in sorted(channel.glob("pool/**/*.deb"), key=lambda p: (p.parent.name, p.name)):
+        d = digests(deb)
+        paragraphs.append("\n".join([
+            control(deb),
+            f"Filename: {deb.relative_to(channel).as_posix()}",
+            f"Size: {deb.stat().st_size}",
+            f"MD5sum: {d['md5']}",
+            f"SHA1: {d['sha1']}",
+            f"SHA256: {d['sha256']}",
+        ]))
+    data = ("\n\n".join(paragraphs) + "\n").encode() if paragraphs else b""
+
+    dist_dir = channel / "dists" / dist
+    binary = dist_dir / comp / f"binary-{arch}"
+    binary.mkdir(parents=True, exist_ok=True)
+    (binary / "Packages").write_bytes(data)
+    with gzip.GzipFile(binary / "Packages.gz", "wb", mtime=0) as f:
+        f.write(data)
+    (binary / "Packages.xz").write_bytes(lzma.compress(data))
+
+    files = sorted(p for p in dist_dir.rglob("*") if p.is_file() and p.parent != dist_dir)
+    lines = [
+        f"Origin: {origin}",
+        f"Label: {origin}",
+        f"Suite: {dist}",
+        f"Codename: {dist}",
+        f"Date: {email.utils.formatdate(usegmt=True)}",
+        f"Architectures: {arch}",
+        f"Components: {comp}",
+        f"Description: {origin} {channel.name}",
+    ]
+    sums = {p: digests(p) for p in files}
+    for title, algo in HASHES:
+        lines.append(f"{title}:")
+        for p in files:
+            lines.append(f" {sums[p][algo]} {p.stat().st_size:>12} {p.relative_to(dist_dir).as_posix()}")
+    release = dist_dir / "Release"
+    release.write_text("\n".join(lines) + "\n")
+    print(f"  indeks {channel.name}/{dist}: {len(paragraphs)} paket")
+    return release
+
+
+def sign(release: Path, key: str) -> None:
+    base = ["gpg", "--batch", "--yes", "--local-user", key, "--digest-algo", "SHA256"]
+    if os.environ.get("GPG_PASSPHRASE"):
+        base += ["--pinentry-mode", "loopback", "--passphrase", os.environ["GPG_PASSPHRASE"]]
+    d = release.parent
+    subprocess.run(base + ["--clearsign", "-o", str(d / "InRelease"), str(release)], check=True)
+    subprocess.run(base + ["--armor", "--detach-sign", "-o", str(d / "Release.gpg"), str(release)], check=True)
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--site", required=True, type=Path)
+    ap.add_argument("--debs", type=Path, help="direktori berisi .deb baru")
+    ap.add_argument("--repo-json", required=True, type=Path)
+    ap.add_argument("--arch", default="aarch64")
+    ap.add_argument("--sign-key", help="fingerprint kunci GPG untuk menandatangani")
+    ap.add_argument("--public-key", type=Path, help="disalin ke <site>/shellgpt.gpg")
+    ap.add_argument("--origin", default="ShellGPT")
+    a = ap.parse_args()
+
+    repo = json.loads(a.repo_json.read_text())
+    channels = {k: v for k, v in repo.items() if k != "pkg_format"}
+    if "packages" not in channels:
+        fail("repo.json tidak punya channel 'packages'")
+    debs = sorted(a.debs.glob("*.deb")) if a.debs else []
+    a.site.mkdir(parents=True, exist_ok=True)
+
+    for key, ch in channels.items():
+        root = a.site / ch["name"]
+        print(f"Channel {ch['name']} ({ch['distribution']} {ch['component']})")
+        if key == "packages" and debs:
+            add_debs(root, ch["component"], debs)
+        release = write_indexes(root, ch["distribution"], ch["component"], a.arch, a.origin)
+        if a.sign_key:
+            sign(release, a.sign_key)
+
+    if a.public_key:
+        shutil.copy2(a.public_key, a.site / "shellgpt.gpg")
+    (a.site / ".nojekyll").touch()
+    big = [p for p in a.site.rglob("*") if p.is_file() and ".git" not in p.parts and p.stat().st_size > MAX_FILE]
+    if big:
+        fail("file terlalu besar untuk GitHub: " + ", ".join(map(str, big)))
+    total = sum(p.stat().st_size for p in a.site.rglob("*") if p.is_file() and ".git" not in p.parts)
+    print(f"Ukuran repo: {total / 2**20:.1f} MB")
+    if total > 900 * 2**20:
+        print("::warning::Repo mendekati batas 1 GB GitHub Pages. Pertimbangkan hosting lain (lihat README).")
+
+
+if __name__ == "__main__":
+    main()

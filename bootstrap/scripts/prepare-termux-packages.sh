@@ -1,0 +1,100 @@
+#!/usr/bin/env bash
+# Menyiapkan checkout termux-packages agar membangun paket untuk ShellGPT.
+#
+# Pemakaian: prepare-termux-packages.sh <dir-termux-packages> <app-package> <repo-base-url> <kunci-publik.gpg>
+#
+# Langkah:
+#  1. properties.sh: package name aplikasi dan TERMUX_REPO_* diganti, lalu diverifikasi.
+#  2. repo.json: URL setiap channel diarahkan ke repo ShellGPT.
+#  3. URL repo resmi Termux di resep paket diganti ke repo ShellGPT.
+#  4. termux-keyring memasang kunci publik ShellGPT; termux-tools memakai URL repo ShellGPT.
+#  5. Skrip pembantu di-container disalin ke <dir>/shellgpt/.
+# Setiap langkah memeriksa hasilnya dan berhenti dengan pesan jelas bila gagal.
+set -euo pipefail
+
+TP=$(realpath "$1"); PKG=$2; BASE=${3%/}; KEY=$(realpath "$4")
+HERE=$(dirname "$(realpath "$0")")
+fail() { echo "::error::prepare: $*" >&2; exit 1; }
+
+[[ $PKG =~ ^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)+$ ]] || fail "package name tidak valid: $PKG"
+[[ $BASE =~ ^https:// ]] || fail "URL repo harus https: $BASE"
+[ -f "$TP/build-package.sh" ] || fail "$TP bukan checkout termux-packages"
+[ -s "$KEY" ] || fail "kunci publik tidak ditemukan: $KEY"
+cd "$TP"
+
+# --- 1. properties.sh -------------------------------------------------------
+P=scripts/properties.sh
+[ -f "$P" ] || fail "$P tidak ada"
+grep -qE "^TERMUX_APP__PACKAGE_NAME=\"(com\.termux|${PKG//./\\.})\"\$" "$P" \
+  || fail "baris TERMUX_APP__PACKAGE_NAME=\"com.termux\" tidak ditemukan; format properties.sh berubah"
+sed -i -E \
+  -e "s#^TERMUX_APP__PACKAGE_NAME=\"com\.termux\"\$#TERMUX_APP__PACKAGE_NAME=\"$PKG\"#" \
+  -e "s#^(TERMUX_REPO_APP__PACKAGE_NAME)=\"com\.termux\"\$#\1=\"$PKG\"#" \
+  -e "/^TERMUX_REPO_/ s#/data/data/com\.termux([/\"])#/data/data/$PKG\1#g" \
+  "$P"
+
+# Sumber kebenaran: nilai setelah properties.sh di-source oleh bash.
+mapfile -t got < <(bash -c '
+  set -e
+  . scripts/properties.sh >/dev/null
+  printf "%s\n" "${TERMUX_APP__PACKAGE_NAME-}" "${TERMUX__PREFIX-}" "${TERMUX__HOME-}" \
+    "${TERMUX_REPO_APP__PACKAGE_NAME-<tidak ada>}" "${TERMUX_REPO__PREFIX-<tidak ada>}"
+') || fail "gagal men-source $P"
+want_prefix="/data/data/$PKG/files/usr"
+echo "TERMUX_APP__PACKAGE_NAME      = ${got[0]}"
+echo "TERMUX__PREFIX                = ${got[1]}"
+echo "TERMUX__HOME                  = ${got[2]}"
+echo "TERMUX_REPO_APP__PACKAGE_NAME = ${got[3]}"
+echo "TERMUX_REPO__PREFIX           = ${got[4]}"
+[ "${got[0]}" = "$PKG" ] || fail "TERMUX_APP__PACKAGE_NAME = ${got[0]}"
+[ "${got[1]}" = "$want_prefix" ] || fail "TERMUX__PREFIX = ${got[1]}, seharusnya $want_prefix"
+# Variabel repo harus cocok agar opsi -I (unduh dependensi dari repo ShellGPT) aktif.
+[ "${got[3]}" = "$PKG" ] || fail "TERMUX_REPO_APP__PACKAGE_NAME = ${got[3]}; periksa: $(grep -n '^TERMUX_REPO_' "$P" | head -20)"
+[ "${got[4]}" = "$want_prefix" ] || fail "TERMUX_REPO__PREFIX = ${got[4]}"
+if grep -nE '^TERMUX_REPO_.*com\.termux' "$P"; then fail "masih ada TERMUX_REPO_* yang menyebut com.termux (lihat di atas)"; fi
+
+# --- 2. repo.json -------------------------------------------------------------
+RJ=repo.json; [ -f "$RJ" ] || RJ=scripts/repo.json
+[ -f "$RJ" ] || fail "repo.json tidak ditemukan"
+jq --arg base "$BASE" '
+  with_entries(if .key == "pkg_format" then . else .value.url = ($base + "/" + .value.name) end)
+' "$RJ" > "$RJ.tmp" && mv "$RJ.tmp" "$RJ"
+echo "repo.json ($RJ):"; jq -c 'del(.pkg_format) | to_entries[] | {dir: .key, name: .value.name, dist: .value.distribution, comp: .value.component, url: .value.url}' "$RJ"
+jq -e --arg base "$BASE" 'del(.pkg_format) | all(.[]; .url | startswith($base))' "$RJ" >/dev/null || fail "URL repo.json belum berubah"
+
+# --- 3. URL repo resmi di resep paket ----------------------------------------
+dirs=$(jq -r 'del(.pkg_format) | keys[]' "$RJ")
+mapfile -d '' files < <(grep -rlIZE 'https://packages(-cf)?\.termux\.(dev|org)/apt/' $dirs 2>/dev/null || true)
+for f in "${files[@]}"; do
+  sed -i -E "s#https://packages(-cf)?\.termux\.(dev|org)/apt/#$BASE/#g" "$f"
+  echo "URL repo diganti: $f"
+done
+
+# --- 4. Hook termux-keyring dan termux-tools ----------------------------------
+mkdir -p shellgpt
+cp "$KEY" shellgpt/shellgpt.gpg
+cp "$HERE/in-container.sh" shellgpt/in-container.sh
+chmod +x shellgpt/in-container.sh
+
+add_hook() { # <direktori paket> <isi fungsi>
+  local b="$1/build.sh"
+  [ -f "$b" ] || fail "$b tidak ada"
+  grep -q 'SHELLGPT-HOOK' "$b" && return 0
+  grep -q 'termux_step_post_massage' "$b" && fail "$b sudah punya termux_step_post_massage; hook perlu digabung manual"
+  printf '\n# SHELLGPT-HOOK: ditambahkan oleh prepare-termux-packages.sh\ntermux_step_post_massage() {\n%s\n}\n' "$2" >> "$b"
+  bash -n "$b" || fail "sintaks $b rusak setelah hook"
+  echo "Hook ditambahkan: $b"
+}
+
+add_hook packages/termux-keyring '	local d
+	d=$(find "$TERMUX_PKG_MASSAGEDIR" -type d -path "*/etc/apt/trusted.gpg.d" | head -n 1)
+	[ -n "$d" ] || termux_error_exit "ShellGPT: direktori etc/apt/trusted.gpg.d tidak ditemukan di massage dir"
+	install -m 600 "$TERMUX_SCRIPTDIR/shellgpt/shellgpt.gpg" "$d/shellgpt.gpg"'
+
+# URL repo di termux-tools berasal dari tarball sumbernya, jadi diganti setelah dipasang.
+add_hook packages/termux-tools '	local f
+	grep -rlIE "https://[A-Za-z0-9.-]*termux\.(dev|org)/apt/" "$TERMUX_PKG_MASSAGEDIR" | while read -r f; do
+		sed -i -E "s#https://packages(-cf)?\.termux\.(dev|org)/apt/#'"$BASE"'/#g" "$f"
+	done'
+
+echo "Persiapan termux-packages selesai untuk $PKG -> $BASE"
