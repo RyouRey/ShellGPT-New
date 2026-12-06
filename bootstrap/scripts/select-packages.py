@@ -57,22 +57,46 @@ def main() -> None:
 
     repo = json.loads(a.repo_json.read_text())
     dirs = [k for k in repo if k != "pkg_format"]
-    unknown = [w for w in wanted if not any((a.termux_packages / d / w / "build.sh").is_file() for d in dirs)]
-    if unknown:
-        print(f"::error::Tidak ada resep untuk: {' '.join(unknown)}", file=sys.stderr)
-        sys.exit(1)
+
+    def has_recipe(name: str) -> bool:
+        return any((a.termux_packages / d / name / "build.sh").is_file() for d in dirs)
+
+    # Subpaket (misalnya curl dari libcurl, python-pip dari python) tidak punya direktori sendiri:
+    # yang dibangun adalah resep induknya, yang sekaligus menghasilkan subpaket.
+    parent_of = {}
+    for d in dirs:
+        base = a.termux_packages / d
+        if not base.is_dir():
+            continue
+        for sub in base.glob("*/*.subpackage.sh"):
+            parent_of.setdefault(sub.name[: -len(".subpackage.sh")], sub.parent.name)
 
     ch = repo["packages"]
     index = f"{ch['url']}/dists/{ch['distribution']}/{ch['component']}/binary-{a.arch}/Packages"
     published = {l.split(":", 1)[1].strip() for l in fetch_lines(index) if l.startswith("Package:")}
     failed = {l.split()[0] for l in fetch_lines(f"{a.site_url.rstrip('/')}/shellgpt-failed.txt") if l.strip()}
 
-    if a.force:
-        todo = wanted
-    else:
-        todo = [w for w in wanted if w not in published and w not in failed]
+    resolved, unknown = [], []
+    for w in wanted:
+        if has_recipe(w):
+            resolved.append((w, w))
+        elif w in parent_of:
+            print(f"{w} adalah subpaket dari {parent_of[w]}")
+            resolved.append((w, parent_of[w]))
+        else:
+            unknown.append(w)
+    if unknown:
+        print(f"::error::Tidak ada resep untuk: {' '.join(unknown)}", file=sys.stderr)
+        sys.exit(1)
+
+    todo = []
+    for name, recipe in resolved:
+        if not a.force and (name in published or recipe in failed or name in failed):
+            continue
+        todo.append(recipe)
+    todo = list(dict.fromkeys(todo))
     print(f"Diminta {len(wanted)}, sudah terbit {len([w for w in wanted if w in published])}, "
-          f"pernah gagal {len([w for w in wanted if w in failed])}, akan dibangun {len(todo)}")
+          f"pernah gagal {len([w for w in wanted if w in failed])}, resep yang akan dibangun {len(todo)}")
     print("Urutan awal:", " ".join(todo[:20]), "..." if len(todo) > 20 else "")
     a.output.write_text("".join(f"{t}\n" for t in todo))
     with open(os.environ.get("GITHUB_OUTPUT", os.devnull), "a") as f:

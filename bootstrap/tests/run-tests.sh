@@ -132,6 +132,14 @@ printf 'zlib\texit 2\t2026-01-01\n' > "$T/site/shellgpt-failed.txt"
 python3 -I "$ROOT/scripts/select-packages.py" --input @list --list "$T/list.txt" --termux-packages "$sp" \
   --repo-json "$T/repo2.json" --site-url "file://$T/site" --output "$T/todo.txt" >/dev/null 2>&1 || die select2
 [ "$(tr '\n' ' ' < "$T/todo.txt")" = "git " ] && pass "@all, prioritas, lewati terbit & gagal ($(tr '\n' ' ' < "$T/todo.txt"))"
+# Subpaket: curl (dari libcurl) dan python-pip (dari python) dibangun lewat resep induknya.
+mkdir -p "$sp/packages/libcurl"; touch "$sp/packages/libcurl/build.sh" "$sp/packages/libcurl/curl.subpackage.sh" \
+  "$sp/packages/python/python-pip.subpackage.sh"
+printf 'curl\npython-pip\nlibcurl\n' > "$T/list2.txt"
+python3 -I "$ROOT/scripts/select-packages.py" --input @list --list "$T/list2.txt" --termux-packages "$sp" \
+  --repo-json "$T/repo2.json" --site-url "file://$T/site" --output "$T/todo.txt" >/dev/null 2>&1 || die select3
+[ "$(tr '\n' ' ' < "$T/todo.txt")" = "libcurl python " ] && pass "subpaket -> resep induk ($(tr '\n' ' ' < "$T/todo.txt"))" \
+  || die "subpaket: $(tr '\n' ' ' < "$T/todo.txt")"
 
 echo "[4] postprocess-bootstrap.py"
 b=$T/boot; mkdir -p "$b"/{bin,lib,etc/apt/sources.list.d,etc/apt/trusted.gpg.d}
