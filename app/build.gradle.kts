@@ -10,8 +10,8 @@ plugins {
 // Bootstrap Termux (113 MB) tidak disimpan di Git: diunduh dari GitHub Releases saat build
 // dan diverifikasi SHA-256. Untuk build tanpa internet, taruh file ZIP-nya di
 // bootstrap/bootstrap-aarch64.zip (diabaikan Git). Ganti tag dan SHA-256 saat bootstrap diperbarui.
-val bootstrapTag = "bootstrap-20261206-1440"
-val bootstrapSha256 = "d4788d063b711e00f0c81c7d467459a2bfca5b7022f83273db0c0a5da5a8647d"
+val bootstrapTag = "bootstrap-20261206-1636"
+val bootstrapSha256 = "9bba6d50c89aa2aceb247de58e8eb5ef1c642610990c95a009bfec3e325ed59b"
 val bootstrapAssets = layout.buildDirectory.dir("generated/bootstrap-assets")
 
 val downloadBootstrap by tasks.registering {

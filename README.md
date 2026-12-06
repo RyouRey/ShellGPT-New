@@ -137,7 +137,7 @@ You describe what needs to be done. The AI determines how to do it, operates the
 | Part | Status |
 |---|---|
 | Chat with ChatGPT (Sign in with ChatGPT, streaming, chat history, model picker) | Implemented, tested on device |
-| Termux bootstrap for `com.suirei.shellgpt` | Built and verified ([release `bootstrap-20261206-1440`](https://github.com/RyouRey/ShellGPT-New/releases/tag/bootstrap-20261206-1440)); not yet tested on a device |
+| Termux bootstrap for `com.suirei.shellgpt` | Built and verified: slim base set of 83 packages, ≈33 MB ([release `bootstrap-20261206-1636`](https://github.com/RyouRey/ShellGPT-New/releases/tag/bootstrap-20261206-1636)); not yet tested on a device |
 | ShellGPT apt repository (GitHub Pages, GPG-signed) | Base packages published to the `gh-pages` branch (190 packages) |
 | Internal Termux runtime inside the app | Implemented: bootstrap installer and a manual Terminal screen (drawer → Terminal); not yet tested on a device |
 | AI command execution (Execution Controller) | Not implemented yet |
@@ -161,6 +161,6 @@ The sections above describe the intended product. This table describes what exis
 
 Requirements: Android 8.0+ (minSdk 26), ARM64 device, primary Android user. The Gradle wrapper script (`gradlew`) is not included; use the IDE's Gradle.
 
-The first build downloads the Termux bootstrap (≈113 MB) from GitHub Releases and verifies its SHA-256, so it needs internet access; the APK grows by about the same size. To build offline, place `bootstrap-aarch64.zip` from the release in `bootstrap/bootstrap-aarch64.zip`. The app targets SDK 28 because Android 10+ only lets apps targeting SDK 28 or lower run programs from their own data directory, which the internal Termux needs (the same reason the Termux app does).
+The first build downloads the Termux bootstrap (≈33 MB) from GitHub Releases and verifies its SHA-256, so it needs internet access; the APK grows by about the same size. To build offline, place `bootstrap-aarch64.zip` from the release in `bootstrap/bootstrap-aarch64.zip`. The app targets SDK 28 because Android 10+ only lets apps targeting SDK 28 or lower run programs from their own data directory, which the internal Termux needs (the same reason the Termux app does).
 
 For the Termux bootstrap and package repository, see [`bootstrap/README.md`](bootstrap/README.md).
