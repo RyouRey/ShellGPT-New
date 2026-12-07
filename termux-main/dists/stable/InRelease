@@ -5,38 +5,38 @@ Origin: ShellGPT
 Label: ShellGPT
 Suite: stable
 Codename: stable
-Date: Mon, 07 Dec 2026 09:42:50 GMT
+Date: Mon, 07 Dec 2026 15:19:39 GMT
 Architectures: aarch64
 Components: main
 Description: ShellGPT termux-main
 MD5Sum:
- bec1d2f0d5f6800c485c320a53af01b7       538443 Contents-aarch64.gz
- d2c70e3d98155408a327a7d0692df33c       282826 main/binary-aarch64/Packages
- 4426d766af67fffc44756e56c8f1bf22        94148 main/binary-aarch64/Packages.gz
- d957cca8b8a8b34d65f8597a9f8822bb        79204 main/binary-aarch64/Packages.xz
+ 7e7d529beafec9969eb2912c6efcbea4       190622 Contents-aarch64.gz
+ 4367dd6ea1aaa7ff3020f977b614e96d       103278 main/binary-aarch64/Packages
+ f23047fb2c13024285d378d536af36d7        35426 main/binary-aarch64/Packages.gz
+ c08ce29baed8000cc113562a11a1af4e        30988 main/binary-aarch64/Packages.xz
 SHA1:
- 1b0978b1ab2d56ec1b50f68d9648dfd87d46b63c       538443 Contents-aarch64.gz
- 5b6ce40807fa7b2a8ef23e5e221a0d43aecd1adc       282826 main/binary-aarch64/Packages
- 7a1d7886c2a9e67b0a0772061cc40b768b0d1ec2        94148 main/binary-aarch64/Packages.gz
- 2fce4a66c1cc93b9c6dfeb97db324960f3e9f14e        79204 main/binary-aarch64/Packages.xz
+ e1db2105e77eaf243bc1f5532c39821a4157d833       190622 Contents-aarch64.gz
+ 0a1b03a9def8bc87a1629f075cc143804e9722ec       103278 main/binary-aarch64/Packages
+ d2ea4d086a6bfbd7af0e1cfaf14d60547364684e        35426 main/binary-aarch64/Packages.gz
+ 93077429fe92a8b6544e0c5b1fc9a90b5bef074f        30988 main/binary-aarch64/Packages.xz
 SHA256:
- 794db948d8f422a2512a39da96bcdeac72f405c6e09690542b38e3bd261309d5       538443 Contents-aarch64.gz
- 3706c4927c6a6263b3573ae9adf1e6b295c2dd85bbc490af0e4afb745613d26b       282826 main/binary-aarch64/Packages
- 5424ad0104b89c531a1b22efc55926f2e7a3f98890401036d741648a506860da        94148 main/binary-aarch64/Packages.gz
- d04c523a50c5b1b59b96f2f8e42b6348eaac3148db52dadcd4477fe03e6fe9ba        79204 main/binary-aarch64/Packages.xz
+ 1eb10cb45d40993e26650cc9a0a636a6be52f16c01dd98c174f1e70ab135a0be       190622 Contents-aarch64.gz
+ 885cabe6b8bc8ae48bc1a70681b68e304d48d875f79030538bad7c9e0adaaa4a       103278 main/binary-aarch64/Packages
+ 5489768c9ada1feb7001f61a02e3b0c79895f4a60fabebf3f6ced331c3059b1d        35426 main/binary-aarch64/Packages.gz
+ bfd9764e0f560ee0f397c7a8213a88758ec3e2fc92975c2f6ff8a469d4a2b481        30988 main/binary-aarch64/Packages.xz
 -----BEGIN PGP SIGNATURE-----
 
-iQIzBAEBCAAdFiEEsSnjUwHn97CH9Chf71gzX1FOJnkFAmsWf5oACgkQ71gzX1FO
-JnmexRAA1BFu7KFIIAROAppP23hJg7nUSr0xuA3t5jqlVwslkm/nMxZudbPIGRwA
-KSS3FR+CfR64g/XKg48Zw3YSkEc8pCtOH4rjN3pNNk2H/S0m5BsDCEgAlJtq0MxQ
-3CZ8YWFG4WaQ/+hmpoQ3I9WChtUnI8iY3VImXmHKd3x13v4Xo7MPf6sTLCeKjwWl
-V9ArTdLfApBOlxpGyPiRTcfsgjJmrbBxSFBDlELln80ol5RTJdNDbeOSAExIJgEH
-Hd+J8IN0htJEB9XAi7zJ+Z9eoh8VDBc/j7hyh7u/gZ/48qgxI6c+Fw2yxVCQNrvF
-THaydeIsdBotxmq1UfxwFV4XWN+vHkDfSQekqJDtRUO0huWvNWHTeRjEvtE/KStI
-+rnNjIaXFTHcCFY72TBqPOkC+queDwfXME5jBD8yDSHlIXkRdO0S98Mo+tKeohJI
-Qrq/+oAfEwtvGyiEUEhllIa6ssxfKrQ4uXniaH3QzwTnJ4CiteSMsrwXbnApozHl
-W0G2x31mg0rhBO+eEa1lzVY1zbV5vNRTLYsY3EcBbvT3B45cnTkM+z2cmiAfbT4g
-U1y52oZWiZ1L+jbhG0qRA27mEVwOQJsLQAuxaT0TZzfqyKCu1heyUm6N3tzErl9N
-ZWzAuFEQu9H6qEcK/tkY72SRdKsk1aAnil4ALNcCvBThsWVB8nQ=
-=f52K
+iQIzBAEBCAAdFiEEsSnjUwHn97CH9Chf71gzX1FOJnkFAmsWzosACgkQ71gzX1FO
+JnniOQ//R+70cvn/c38FUCBXR8ks6WQivRXFOzAubE4N5opjeT2pX1vHOHFTE9dj
+Fzx1XLQgQGxau/pFTksA4JhHZswqxLGZ4ZDqEirYQaQQfJOJs6s3+WW/L4VELuzT
+xsFiad7n3HiJhkhdTiKX5+0sDueh/gkdlpwv9EhRkXKcHmA6ej6l73nc5WATDmr2
+tYnJejJmenJL2Ehy/p3QlO27dQ5ZCyBubuzTjLPu/4G94wM6d4+Ukw3EJLv667zF
+QvI1+1q+b1rv12neQ8JoZ9kXcOU/6iapGLS7iIMeiLo3NAUOTe4kKL2neeo9tH1G
+zPvcvAqpIvtrcS75Manej5kwy9NXXdo9ralPk4jQewaqxIHv0czsYuYDBRMPXrJ4
+c3QG7R0vaETL2Y8q8ZBOJErBjFw3LqF/rQNmt8KGJw6ZhqaKWgitEna1+n+Lp+Hw
+5I3az77lxZwh0wsX4O0pMSXgEaFzMcLjnc0BNb0uNNcVfNMZnzraSqPFvZXpURmA
+EVgbltiHsm1LXt6buDtqrVhXylmMRBgcmq3R8kkK4nWdC0IE17BtfPPf7VZaQu7K
+uVZzOpD/3c++epj0khCY6dVuGKRwxLOeuk0PwoDKjn87Rn4ONd/UnXam700ZNogI
+GM1ABBDAwgjkqwXl0lrcOo6O36tuMt9oqv0mxGiBH/syALYG6WM=
+=p5B0
 -----END PGP SIGNATURE-----
