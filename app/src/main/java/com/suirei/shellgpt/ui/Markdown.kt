@@ -69,11 +69,25 @@ private fun parse(source: String): List<Block> {
         when {
             trimmed.startsWith("```") || trimmed.startsWith("~~~") -> {
                 flush()
-                val fence = trimmed.take(3)
-                val lang = trimmed.drop(3).trim()
+                val fenceChar = trimmed[0]
+                val fenceLen = trimmed.takeWhile { it == fenceChar }.length
+                val lang = trimmed.drop(fenceLen).trim()
                 val body = mutableListOf<String>()
+                // Blok kode bisa berisi blok kode lain (misalnya file Markdown berisi ```json).
+                // Pagar dengan nama bahasa membuka blok di dalam; pagar polos menutup yang terakhir dibuka.
+                var depth = 0
                 i++
-                while (i < lines.size && !lines[i].trim().startsWith(fence)) body += lines[i++]
+                while (i < lines.size) {
+                    val t = lines[i].trim()
+                    val run = t.takeWhile { it == fenceChar }.length
+                    if (run >= 3) {
+                        val info = t.drop(run).trim()
+                        if (info.isNotEmpty()) depth++
+                        else if (depth > 0) depth--
+                        else if (run >= fenceLen) break
+                    }
+                    body += lines[i++]
+                }
                 blocks += Block.Code(lang, body.joinToString("\n").trimEnd())
             }
             trimmed.isEmpty() -> flush()
