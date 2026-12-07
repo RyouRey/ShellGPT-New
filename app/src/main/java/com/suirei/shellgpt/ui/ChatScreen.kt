@@ -166,28 +166,37 @@ private fun MessageList(state: ChatState) {
 @Composable
 private fun MessageItem(message: Message, waiting: Boolean) {
     if (message.fromUser) {
+        // Gelembung pengguna: kanan, warna aksen tipis, sudut kanan bawah lebih tajam.
         Box(Modifier.fillMaxWidth().padding(start = 48.dp), contentAlignment = Alignment.CenterEnd) {
             SelectionContainer {
                 Text(
                     message.text, style = MaterialTheme.typography.bodyLarge, color = TextMain,
-                    modifier = Modifier.clip(RoundedCornerShape(Radius.md)).background(Field)
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(Radius.md, Radius.md, Space.xs, Radius.md))
+                        .background(Accent.copy(alpha = 0.16f))
                         .padding(horizontal = Space.lg, vertical = Space.md)
                 )
             }
         }
     } else {
-        Column(Modifier.fillMaxWidth()) {
+        val empty = message.text.isBlank() && message.tools.isEmpty() && message.error == null
+        if (empty && !waiting) return
+        // Gelembung ChatGPT: kiri, permukaan gelap bergaris, sudut kiri bawah lebih tajam.
+        val shape = RoundedCornerShape(Radius.md, Radius.md, Radius.md, Space.xs)
+        Column(
+            Modifier.padding(end = Space.xl).clip(shape).background(Field).border(1.dp, Line, shape)
+                .padding(horizontal = Space.lg, vertical = Space.md)
+        ) {
             if (message.tools.isNotEmpty()) {
-                Column(Modifier.padding(bottom = Space.sm), verticalArrangement = Arrangement.spacedBy(Space.xs)) {
+                Column(
+                    Modifier.padding(bottom = if (message.text.isNotBlank()) Space.sm else 0.dp),
+                    verticalArrangement = Arrangement.spacedBy(Space.xs)
+                ) {
                     message.tools.forEach { ToolNote(it) }
                 }
             }
-            if (message.text.isEmpty() && waiting) TypingDots()
-            if (message.text.isNotEmpty()) {
-                SelectionContainer {
-                    Text(markdown(message.text), style = MaterialTheme.typography.bodyLarge, color = TextMain)
-                }
-            }
+            if (message.text.isBlank() && waiting) TypingDots()
+            if (message.text.isNotBlank()) MarkdownView(message.text)
             message.error?.let { ErrorNote(it) }
         }
     }
