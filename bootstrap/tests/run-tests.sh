@@ -120,6 +120,23 @@ python3 -I "$ROOT/scripts/update-repo.py" --site "$T/site" --debs "$T/d3" --repo
 grep -q '^Package: jq' "$R/main/binary-aarch64/Packages" && ! grep -q '^Package: rust' "$R/main/binary-aarch64/Packages" \
   && grep -q '^rust	terlalu besar' "$T/site/shellgpt-failed.txt" && pass "deb >95 MB dilewati & dicatat"
 : > "$T/site/shellgpt-failed.txt"
+# Pangkas: hanya daftar --keep dan dependensinya (Depends, Pre-Depends, Provides) yang tersisa.
+mkdepdeb() { # nama field-tambahan
+  local d=$T/debsrc/dep-$1; mkdir -p "$d/DEBIAN"
+  printf 'Package: %s\nVersion: 1\nArchitecture: aarch64\nMaintainer: t\nDescription: tes\n%b' "$1" "$2" > "$d/DEBIAN/control"
+  dpkg-deb --root-owner-group --build "$d" "$T/d5/${1}_1_aarch64.deb" >/dev/null
+}
+mkdir -p "$T/d5"
+mkdepdeb pa 'Depends: pb (>= 1), libx | liby\n'; mkdepdeb pb ''; mkdepdeb liby ''
+mkdepdeb pc 'Provides: virt\n'; mkdepdeb pd 'Pre-Depends: virt\n'; mkdepdeb pe ''
+{ echo "# komentar"; echo pa; echo pd; for i in $(seq 1 18); do echo "tidakada$i"; done; } > "$T/keep.txt"
+python3 -I "$ROOT/scripts/update-repo.py" --site "$T/site5" --debs "$T/d5" --repo-json "$T/repo.json" \
+  --keep "$T/keep.txt" > "$T/u5.log" 2>&1 || { cat "$T/u5.log"; die prune; }
+P5=$(awk '/^Package:/{print $2}' "$T/site5/termux-main/dists/stable/main/binary-aarch64/Packages" | sort | tr '\n' ' ')
+[ "$P5" = "liby pa pb pc pd " ] && [ -z "$(find "$T/site5" -name 'pe_*')" ] && pass "pangkas ke daftar + dependensi ($P5)" || die "pangkas: $P5"
+printf 'pa\n' > "$T/keep-kecil.txt"
+! python3 -I "$ROOT/scripts/update-repo.py" --site "$T/site5" --repo-json "$T/repo.json" --keep "$T/keep-kecil.txt" >/dev/null 2>&1 \
+  && [ -n "$(find "$T/site5" -name 'pa_*')" ] && pass "daftar --keep terlalu kecil ditolak"
 
 echo "[3b] select-packages.py"
 sp=$T/sp; mkdir -p "$sp"/packages/{python,git,bash,zlib}; touch "$sp"/packages/{python,git,bash,zlib}/build.sh
@@ -137,7 +154,8 @@ mkdir -p "$sp/packages/libcurl"; touch "$sp/packages/libcurl/build.sh" "$sp/pack
   "$sp/packages/python/python-pip.subpackage.sh"
 printf 'curl\npython-pip\nlibcurl\n' > "$T/list2.txt"
 python3 -I "$ROOT/scripts/select-packages.py" --input @list --list "$T/list2.txt" --termux-packages "$sp" \
-  --repo-json "$T/repo2.json" --site-url "file://$T/site" --output "$T/todo.txt" >/dev/null 2>&1 || die select3
+  --repo-json "$T/repo2.json" --site-url "file://$T/site" --output "$T/todo.txt" --keep-output "$T/keep-out.txt" >/dev/null 2>&1 || die select3
+[ "$(tr '\n' ' ' < "$T/keep-out.txt")" = "curl libcurl python-pip " ] && pass "keep-output ($(tr '\n' ' ' < "$T/keep-out.txt"))" || die "keep-output: $(tr '\n' ' ' < "$T/keep-out.txt")"
 [ "$(tr '\n' ' ' < "$T/todo.txt")" = "libcurl python " ] && pass "subpaket -> resep induk ($(tr '\n' ' ' < "$T/todo.txt"))" \
   || die "subpaket: $(tr '\n' ' ' < "$T/todo.txt")"
 

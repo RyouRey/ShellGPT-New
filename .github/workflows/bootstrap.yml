@@ -123,7 +123,7 @@ jobs:
           python3 -I shellgpt/bootstrap/scripts/select-packages.py --input "$PKG_INPUT" \
             --list shellgpt/bootstrap/packages.txt --termux-packages termux-packages --repo-json "$REPO_JSON" \
             --site-url "${{ steps.cfg.outputs.site }}" --arch "${{ steps.cfg.outputs.arch }}" \
-            --output todo.txt "${args[@]}"
+            --output todo.txt --keep-output keep.txt "${args[@]}"
 
       - name: Build bootstrap
         if: inputs.mode == 'bootstrap'
@@ -218,8 +218,11 @@ jobs:
               --sources-line "$line" --key shellgpt/bootstrap/keys/shellgpt.gpg
             cp termux-packages-commit.txt out/bootstrap/
             echo "built=true" >> "$GITHUB_OUTPUT"
-          elif [ -s attempted.txt ]; then
+          elif [ -s attempted.txt ] || [ -f keep.txt ]; then
+            # keep.txt tanpa paket baru tetap diterbitkan, supaya repo dipangkas sesuai packages.txt.
+            touch attempted.txt failed.txt
             cp attempted.txt failed.txt out/
+            [ -f keep.txt ] && cp keep.txt out/
             remaining=$(( ${TODO_COUNT:-0} - $(wc -l < attempted.txt) ))
             echo "Sisa paket untuk run berikutnya: $remaining"
             echo "remaining=$remaining" >> "$GITHUB_OUTPUT"
@@ -299,6 +302,7 @@ jobs:
           set -euo pipefail
           args=()
           [ -f out/attempted.txt ] && args+=(--attempted out/attempted.txt --failed out/failed.txt)
+          [ -f out/keep.txt ] && args+=(--keep out/keep.txt --keep shellgpt/bootstrap/base-packages.txt)
           python3 -I shellgpt/bootstrap/scripts/update-repo.py --site site --debs out/debs --repo-json out/repo.json \
             --sign-key "${{ steps.key.outputs.fpr }}" --public-key shellgpt/bootstrap/keys/shellgpt.gpg "${args[@]}"
 

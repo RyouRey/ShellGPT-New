@@ -91,6 +91,52 @@ def add_debs(channel: Path, comp: str, debs: list) -> list:
     return skipped
 
 
+def dep_names(value: str) -> list:
+    """Nama paket dari field Depends/Pre-Depends: "a (>= 1), b | c" -> [a, b, c]."""
+    names = []
+    for part in value.split(","):
+        for alt in part.split("|"):
+            name = alt.strip().split(" ")[0].split("(")[0].split(":")[0].strip()
+            if name:
+                names.append(name)
+    return names
+
+
+def prune(channel: Path, keep: set) -> None:
+    """Menghapus .deb yang bukan paket di [keep] atau dependensinya (rekursif)."""
+    debs = {}
+    provides = {}
+    for deb in channel.glob("pool/**/*.deb"):
+        c = control(deb)
+        name = field(c, "Package")
+        debs.setdefault(name, []).append((deb, c))
+        for prov in dep_names(field(c, "Provides")):
+            provides.setdefault(prov, []).append(name)
+    todo = [k for k in keep]
+    reached = set()
+    while todo:
+        name = todo.pop()
+        for target in [name] + provides.get(name, []):
+            if target in reached or target not in debs:
+                continue
+            reached.add(target)
+            for _, c in debs[target]:
+                todo += dep_names(field(c, "Depends")) + dep_names(field(c, "Pre-Depends"))
+    missing = sorted(k for k in keep if k not in debs and k not in provides)
+    removed = 0
+    for name, items in debs.items():
+        if name in reached:
+            continue
+        for deb, _ in items:
+            deb.unlink()
+            removed += 1
+    for d in sorted((p for p in channel.glob("pool/**") if p.is_dir()), key=lambda p: len(p.parts), reverse=True):
+        if not any(d.iterdir()):
+            d.rmdir()
+    print(f"  pangkas: {len(reached)} paket dipertahankan, {removed} .deb dihapus, "
+          f"{len(missing)} paket daftar belum ada di repo")
+
+
 def deb_files(deb: Path) -> list:
     """Path file (bukan direktori) di dalam .deb, tanpa awalan "./"."""
     proc = subprocess.Popen(["dpkg-deb", "--fsys-tarfile", str(deb)], stdout=subprocess.PIPE)
@@ -206,6 +252,8 @@ def main() -> None:
     ap.add_argument("--origin", default="ShellGPT")
     ap.add_argument("--attempted", type=Path, help="daftar paket yang dicoba run ini")
     ap.add_argument("--failed", type=Path, help="daftar paket yang gagal run ini")
+    ap.add_argument("--keep", type=Path, action="append",
+                    help="file daftar nama paket; repo dipangkas ke paket ini dan dependensinya")
     a = ap.parse_args()
 
     repo = json.loads(a.repo_json.read_text())
@@ -221,6 +269,14 @@ def main() -> None:
         print(f"Channel {ch['name']} ({ch['distribution']} {ch['component']})")
         if key == "packages" and debs:
             too_big = add_debs(root, ch["component"], debs)
+        if key == "packages" and a.keep:
+            keep = set()
+            for f in a.keep:
+                keep.update(l.split("#")[0].strip() for l in f.read_text().splitlines())
+            keep.discard("")
+            if len(keep) < 20:
+                fail(f"daftar --keep hanya {len(keep)} nama; dibatalkan supaya repo tidak terhapus")
+            prune(root, keep)
         release = write_indexes(root, ch["distribution"], ch["component"], a.arch, a.origin)
         if a.sign_key:
             sign(release, a.sign_key)

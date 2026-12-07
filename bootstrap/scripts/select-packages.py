@@ -40,6 +40,7 @@ def main() -> None:
     ap.add_argument("--arch", default="aarch64")
     ap.add_argument("--output", required=True, type=Path)
     ap.add_argument("--force", action="store_true")
+    ap.add_argument("--keep-output", type=Path, help="tulis nama paket yang dipertahankan di repo")
     a = ap.parse_args()
 
     if a.input.strip() == "@list":
@@ -86,8 +87,25 @@ def main() -> None:
         else:
             unknown.append(w)
     if unknown:
-        print(f"::error::Tidak ada resep untuk: {' '.join(unknown)}", file=sys.stderr)
-        sys.exit(1)
+        # Nama salah atau paket sudah dihapus dari termux-packages: dilewati, tidak menghentikan run.
+        print(f"::warning::Tidak ada resep untuk: {' '.join(unknown)}", file=sys.stderr)
+
+    # Nama paket .deb yang dipertahankan di repo saat publish (lihat update-repo.py --keep).
+    # Selalu dari packages.txt, apa pun input run ini; tidak ditulis bila packages.txt memuat @all.
+    if a.keep_output:
+        listed = [l.split("#")[0].strip() for l in a.list.read_text().splitlines()]
+        listed = [t for t in listed if t]
+        if "@all" in listed:
+            print("packages.txt memuat @all: repo tidak dipangkas")
+        else:
+            keep = set()
+            for name in listed:
+                keep.add(name)
+                recipe_dirs = [a.termux_packages / d / name for d in dirs if (a.termux_packages / d / name / "build.sh").is_file()]
+                for rd in recipe_dirs:
+                    keep.update(x.name[: -len(".subpackage.sh")] for x in rd.glob("*.subpackage.sh"))
+            a.keep_output.write_text("".join(f"{k}\n" for k in sorted(keep)))
+            print(f"Paket yang dipertahankan di repo (belum termasuk dependensi): {len(keep)}")
 
     todo = []
     for name, recipe in resolved:
