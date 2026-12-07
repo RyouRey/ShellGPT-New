@@ -14,6 +14,7 @@ import com.suirei.shellgpt.chat.Message
 import com.suirei.shellgpt.chat.Model
 import com.suirei.shellgpt.chat.ModelCache
 import com.suirei.shellgpt.chat.InstalledPlugin
+import com.suirei.shellgpt.chat.McpClient
 import com.suirei.shellgpt.chat.Persona
 import com.suirei.shellgpt.chat.Plugin
 import com.suirei.shellgpt.chat.PluginStore
@@ -113,22 +114,21 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
         }
         updateConversation(id) { it + question + answer }
 
-        val plugins = PluginTools(current.plugins)
-        val instructions = listOfNotNull(Persona.instructions(terminalConnected = false), plugins.instructions())
-            .joinToString("\n\n")
-        val tools = plugins.tools()
         fun note(use: ToolUse) = editMessage(id, answer.id) { it.copy(tools = it.tools + use) }
 
         run(
             "ChatGPT sedang menjawab...",
             onError = { message -> editMessage(id, answer.id) { it.copy(error = message) } }
         ) {
+            val plugins = PluginTools(current.plugins, connectors(current.plugins, ::note))
+            val instructions = listOfNotNull(Persona.instructions(terminalConnected = false), plugins.instructions())
+                .joinToString("\n\n")
+            val tools = plugins.tools()
             // Putaran berulang: model boleh membaca skill plugin, lalu melanjutkan jawabannya.
             repeat(MAX_TOOL_ROUNDS) {
                 val turn = chat.turn(
                     current.selectedModel, instructions, input, tools,
-                    onDelta = { delta -> editMessage(id, answer.id) { it.copy(text = it.text + delta) } },
-                    onMcp = { c -> note(ToolUse(plugins.pluginOfServer(c.server), c.tool, c.error)) }
+                    onDelta = { delta -> editMessage(id, answer.id) { it.copy(text = it.text + delta) } }
                 )
                 if (turn.calls.isEmpty()) return@run
                 if (turn.text.isNotBlank()) input.put(JSONObject().put("role", "assistant").put("content", turn.text))
@@ -137,12 +137,11 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
                         JSONObject().put("type", "function_call").put("call_id", call.callId)
                             .put("name", call.name).put("arguments", call.arguments)
                     )
-                    val (pluginId, output) = plugins.handle(call)
-                    note(
-                        if (pluginId != null) ToolUse(plugins.nameOf(pluginId), "membaca petunjuk")
-                        else ToolUse(call.name, "gagal", output)
-                    )
-                    input.put(JSONObject().put("type", "function_call_output").put("call_id", call.callId).put("output", output))
+                    _state.update { it.copy(status = "Memakai plugin...") }
+                    val handled = plugins.handle(call)
+                    note(handled.note)
+                    input.put(JSONObject().put("type", "function_call_output").put("call_id", call.callId).put("output", handled.output))
+                    _state.update { it.copy(status = "ChatGPT sedang menjawab...") }
                 }
             }
             error("Berhenti setelah $MAX_TOOL_ROUNDS putaran tool")
@@ -150,6 +149,38 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     // ---- Plugin ----
+
+    /** Koneksi MCP yang sudah terbuka, per plugin + server + header (token). */
+    private val mcpCache = mutableMapOf<String, PluginTools.Connector>()
+
+    /** Menghubungkan server MCP dari plugin aktif; kegagalan dicatat di pesan, tidak menghentikan jawaban. */
+    private suspend fun connectors(plugins: List<InstalledPlugin>, note: (ToolUse) -> Unit): List<PluginTools.Connector> {
+        val result = mutableListOf<PluginTools.Connector>()
+        for (p in plugins.filter { it.usable }) {
+            for (server in p.plugin.mcpServers) {
+                val headers = p.headers(server)
+                val key = "${p.plugin.id}|${server.label}|${server.url}|${headers.hashCode()}"
+                val cached = mcpCache[key]
+                if (cached != null) { result += cached; continue }
+                _state.update { it.copy(status = "Menghubungkan ${p.plugin.name}...") }
+                try {
+                    val client = McpClient(server.url, headers)
+                    val tools = client.listTools().let { all ->
+                        if (server.allowedTools.isEmpty()) all else all.filter { it.name in server.allowedTools }
+                    }
+                    val c = PluginTools.Connector(p, server, client, tools)
+                    mcpCache[key] = c
+                    result += c
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    note(ToolUse(p.plugin.name, "menghubungkan", (e.message ?: e.toString()).take(120)))
+                }
+            }
+        }
+        _state.update { it.copy(status = "ChatGPT sedang menjawab...") }
+        return result
+    }
 
     private fun reloadPlugins() {
         val list = runCatching { pluginStore.load() }.getOrDefault(emptyList())
@@ -165,7 +196,10 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
 
     fun setPluginEnabled(id: String, enabled: Boolean) = pluginAction { pluginStore.setEnabled(id, enabled) }
 
-    fun setPluginSecrets(id: String, values: Map<String, String>) = pluginAction { pluginStore.setSecrets(id, values) }
+    fun setPluginSecrets(id: String, values: Map<String, String>) = pluginAction {
+        pluginStore.setSecrets(id, values)
+        mcpCache.keys.removeAll { it.startsWith("$id|") }
+    }
 
     fun removePlugin(id: String) = pluginAction { pluginStore.remove(id) }
 

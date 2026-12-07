@@ -1,7 +1,7 @@
 {
   "id": "github",
   "name": "GitHub",
-  "version": "1.0",
+  "version": "1.1",
   "author": "ShellGPT",
   "description": "Konektor ke akun GitHub lewat server MCP resmi GitHub: membaca repo, file, issue, pull request, dan commit.",
   "skill": "# GitHub\n\nPakai tool dari server MCP `github` untuk pertanyaan tentang repo, issue, PR, atau commit milik pengguna.\n- Sebutkan repo dalam bentuk owner/nama.\n- Sebelum membuat atau mengubah sesuatu (issue, komentar, PR, file), jelaskan apa yang akan dilakukan dan tunggu persetujuan pengguna.\n- Laporkan hasil apa adanya, termasuk error dari GitHub.",
@@ -10,7 +10,8 @@
       "label": "github",
       "url": "https://api.githubcopilot.com/mcp/",
       "headers": {
-        "Authorization": "Bearer ${GITHUB_TOKEN}"
+        "Authorization": "Bearer ${GITHUB_TOKEN}",
+        "X-MCP-Toolsets": "context,repos,issues,pull_requests"
       }
     }
   ],
@@ -18,7 +19,7 @@
     {
       "key": "GITHUB_TOKEN",
       "label": "GitHub personal access token",
-      "help": "Buat di github.com > Settings > Developer settings > Personal access tokens. Token dikirim ke OpenAI agar server MCP GitHub bisa dipanggil."
+      "help": "Buat di github.com > Settings > Developer settings > Personal access tokens. Token disimpan terenkripsi dan hanya dikirim ke server GitHub."
     }
   ]
 }

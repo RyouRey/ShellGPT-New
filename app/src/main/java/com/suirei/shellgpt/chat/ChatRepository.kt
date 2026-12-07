@@ -53,24 +53,20 @@ class ChatRepository(
     /** Panggilan function tool dari model. [arguments] berupa JSON mentah. */
     data class ToolCall(val callId: String, val name: String, val arguments: String)
 
-    /** Panggilan tool MCP yang sudah dijalankan OpenAI selama satu putaran. */
-    data class McpCall(val server: String, val tool: String, val error: String?)
-
     /** Hasil satu putaran: teks jawaban dan function tool yang diminta model (kosong bila selesai). */
     data class Turn(val text: String, val calls: List<ToolCall>)
 
     /**
      * Satu putaran Responses API (stream). [input] berisi item percakapan; pemanggil menambahkan
-     * hasil function tool lalu memanggil lagi sampai [Turn.calls] kosong. Tool MCP dijalankan
-     * langsung oleh OpenAI dan hanya dilaporkan lewat [onMcp]. Callback dipanggil dari thread IO.
+     * hasil function tool lalu memanggil lagi sampai [Turn.calls] kosong. Callback dipanggil
+     * dari thread IO.
      */
     suspend fun turn(
         model: String,
         instructions: String?,
         input: JSONArray,
         tools: JSONArray?,
-        onDelta: (String) -> Unit,
-        onMcp: (McpCall) -> Unit = {}
+        onDelta: (String) -> Unit
     ): Turn {
         val body = JSONObject()
             .put("model", model).put("input", input)
@@ -109,18 +105,6 @@ class ChatRepository(
                                 name = item.optString("name"),
                                 arguments = item.optString("arguments", "{}")
                             )
-                            "mcp_call" -> onMcp(
-                                McpCall(
-                                    server = item.optString("server_label"),
-                                    tool = item.optString("name"),
-                                    error = item.opt("error")?.takeIf { it != JSONObject.NULL }?.let { e ->
-                                        (e as? JSONObject)?.optString("message") ?: e.toString()
-                                    }?.ifBlank { null }
-                                )
-                            )
-                            "mcp_list_tools" -> item.opt("error")?.takeIf { it != JSONObject.NULL }?.let { e ->
-                                onMcp(McpCall(item.optString("server_label"), "(daftar tool)", e.toString()))
-                            }
                         }
                     }
                     "response.completed" -> completed = true
