@@ -87,7 +87,7 @@ data class InstalledPlugin(val plugin: Plugin, val enabled: Boolean, val secrets
 }
 
 /**
- * Plugin bawaan (assets/plugins/*.json) dan plugin tambahan pengguna. Status aktif, nilai secret,
+ * Plugin bawaan (file JSON di folder assets/plugins) dan plugin tambahan pengguna. Status aktif, nilai secret,
  * dan manifest tambahan disimpan terenkripsi karena secret bisa berupa token.
  */
 class PluginStore(private val context: Context) {
