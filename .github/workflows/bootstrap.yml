@@ -159,6 +159,12 @@ jobs:
               echo "Batas waktu run tercapai; sisa paket dilanjutkan run berikutnya."
               break
             fi
+            # Disk runner (sekitar 100 GB) bisa penuh oleh direktori build; berhenti rapi supaya hasil tetap terbit.
+            free_gb=$(df -BG --output=avail / | tail -1 | tr -dc 0-9)
+            if [ "${free_gb:-0}" -lt 20 ]; then
+              echo "::notice::Ruang disk tinggal ${free_gb} GB; sisa paket dilanjutkan run berikutnya."
+              break
+            fi
             echo "$pkg" >> ../attempted.txt
             echo "::group::$pkg (sisa waktu $(( left / 60 )) menit)"
             # -I: dependensi yang sudah terbit di repo ShellGPT diunduh, sisanya dibangun.
@@ -166,6 +172,9 @@ jobs:
             rc=0
             timeout "$left" ./scripts/run-docker.sh ./shellgpt/in-container.sh ./build-package.sh -I -a "$ARCH" "$pkg" </dev/null || rc=$?
             echo "::endgroup::"
+            # Hapus direktori build paket (src, build, massage); _cache (toolchain, unduhan) dipertahankan.
+            sudo docker exec termux-package-builder bash -c \
+              'find "$HOME/.termux-build" -mindepth 1 -maxdepth 1 ! -name "_*" -exec rm -rf {} +' >/dev/null 2>&1 || true
             if [ "$rc" -eq 124 ] && [ "$left" -lt $(( BUILD_BUDGET_MINUTES * 60 - 900 )) ]; then
               # Terpotong batas waktu padahal tidak mendapat waktu penuh: ulangi di awal run berikutnya.
               echo "::notice::$pkg terpotong batas waktu; diulang run berikutnya."
