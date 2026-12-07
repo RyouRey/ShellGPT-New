@@ -21,10 +21,15 @@ class ChatStore(context: Context) {
                 updated = item.optLong("updated"),
                 messages = (0 until messages.length()).map { j ->
                     val m = messages.getJSONObject(j)
+                    val tools = m.optJSONArray("tools") ?: JSONArray()
                     Message(
                         fromUser = m.getBoolean("user"),
                         text = m.optString("text"),
                         error = m.optString("error").ifBlank { null },
+                        tools = (0 until tools.length()).map { k ->
+                            val t = tools.getJSONObject(k)
+                            ToolUse(t.optString("plugin"), t.optString("action"), t.optString("error").ifBlank { null })
+                        },
                         id = m.getString("id")
                     )
                 }
@@ -38,9 +43,13 @@ class ChatStore(context: Context) {
         conversations.filter { it.messages.isNotEmpty() }.forEach { c ->
             val messages = JSONArray()
             c.messages.forEach { m ->
+                val tools = JSONArray()
+                m.tools.forEach { t ->
+                    tools.put(JSONObject().put("plugin", t.plugin).put("action", t.action).put("error", t.error ?: ""))
+                }
                 messages.put(
                     JSONObject().put("user", m.fromUser).put("text", m.text)
-                        .put("error", m.error ?: "").put("id", m.id)
+                        .put("error", m.error ?: "").put("tools", tools).put("id", m.id)
                 )
             }
             array.put(

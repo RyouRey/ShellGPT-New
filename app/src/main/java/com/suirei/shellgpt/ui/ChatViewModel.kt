@@ -13,7 +13,14 @@ import com.suirei.shellgpt.chat.Conversation
 import com.suirei.shellgpt.chat.Message
 import com.suirei.shellgpt.chat.Model
 import com.suirei.shellgpt.chat.ModelCache
+import com.suirei.shellgpt.chat.InstalledPlugin
 import com.suirei.shellgpt.chat.Persona
+import com.suirei.shellgpt.chat.Plugin
+import com.suirei.shellgpt.chat.PluginStore
+import com.suirei.shellgpt.chat.PluginTools
+import com.suirei.shellgpt.chat.ToolUse
+import org.json.JSONArray
+import org.json.JSONObject
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -34,18 +41,22 @@ data class ChatState(
     val models: List<Model> = emptyList(),
     val selectedModel: String = "",
     val busy: Boolean = false,
-    val status: String = "Belum terhubung"
+    val status: String = "Belum terhubung",
+    val plugins: List<InstalledPlugin> = emptyList()
 ) {
     val messages: List<Message>
         get() = conversations.firstOrNull { it.id == currentId }?.messages.orEmpty()
 }
 
 class ChatViewModel(application: Application) : AndroidViewModel(application) {
+    private companion object { const val MAX_TOOL_ROUNDS = 8 }
+
     private val store = EncryptedSiwcTokenStore(application)
     private val auth = SiwcAuthRepository(store, appName = "ShellGPT")
     private val chat = ChatRepository(store) { auth.refreshSession() }
     private val cache = ModelCache(application)
     private val chats = ChatStore(application)
+    private val pluginStore = PluginStore(application)
     private var job: Job? = null
 
     private val _state = MutableStateFlow(
@@ -57,6 +68,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch(Dispatchers.IO) {
             val saved = chats.load().sortedByDescending { it.updated }
             _state.update { s -> s.copy(conversations = saved + s.conversations) }
+            reloadPlugins()
         }
         if (store.siwcAccessToken().isNotBlank()) {
             _state.update { it.copy(connected = true, account = store.accountEmail(), name = store.accountName()) }
@@ -95,19 +107,73 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
         val id = current.currentId ?: UUID.randomUUID().toString()
         val question = Message(fromUser = true, text = text)
         val answer = Message(fromUser = false, text = "")
-        val history = (current.messages + question)
-            .filter { it.text.isNotBlank() }
-            .map { (if (it.fromUser) "user" else "assistant") to it.text }
+        val input = JSONArray()
+        (current.messages + question).filter { it.text.isNotBlank() }.forEach { m ->
+            input.put(JSONObject().put("role", if (m.fromUser) "user" else "assistant").put("content", m.text))
+        }
         updateConversation(id) { it + question + answer }
+
+        val plugins = PluginTools(current.plugins)
+        val instructions = listOfNotNull(Persona.instructions(terminalConnected = false), plugins.instructions())
+            .joinToString("\n\n")
+        val tools = plugins.tools()
+        fun note(use: ToolUse) = editMessage(id, answer.id) { it.copy(tools = it.tools + use) }
 
         run(
             "ChatGPT sedang menjawab...",
             onError = { message -> editMessage(id, answer.id) { it.copy(error = message) } }
         ) {
-            chat.stream(current.selectedModel, Persona.instructions(terminalConnected = false), history) { delta ->
-                editMessage(id, answer.id) { it.copy(text = it.text + delta) }
+            // Putaran berulang: model boleh membaca skill plugin, lalu melanjutkan jawabannya.
+            repeat(MAX_TOOL_ROUNDS) {
+                val turn = chat.turn(
+                    current.selectedModel, instructions, input, tools,
+                    onDelta = { delta -> editMessage(id, answer.id) { it.copy(text = it.text + delta) } },
+                    onMcp = { c -> note(ToolUse(plugins.pluginOfServer(c.server), c.tool, c.error)) }
+                )
+                if (turn.calls.isEmpty()) return@run
+                if (turn.text.isNotBlank()) input.put(JSONObject().put("role", "assistant").put("content", turn.text))
+                for (call in turn.calls) {
+                    input.put(
+                        JSONObject().put("type", "function_call").put("call_id", call.callId)
+                            .put("name", call.name).put("arguments", call.arguments)
+                    )
+                    val (pluginId, output) = plugins.handle(call)
+                    note(
+                        if (pluginId != null) ToolUse(plugins.nameOf(pluginId), "membaca petunjuk")
+                        else ToolUse(call.name, "gagal", output)
+                    )
+                    input.put(JSONObject().put("type", "function_call_output").put("call_id", call.callId).put("output", output))
+                }
             }
+            error("Berhenti setelah $MAX_TOOL_ROUNDS putaran tool")
         }
+    }
+
+    // ---- Plugin ----
+
+    private fun reloadPlugins() {
+        val list = runCatching { pluginStore.load() }.getOrDefault(emptyList())
+        _state.update { it.copy(plugins = list) }
+    }
+
+    private fun pluginAction(action: () -> Unit) {
+        viewModelScope.launch(Dispatchers.IO) {
+            runCatching(action).onFailure { e -> _state.update { it.copy(status = e.message ?: "Plugin gagal") } }
+            reloadPlugins()
+        }
+    }
+
+    fun setPluginEnabled(id: String, enabled: Boolean) = pluginAction { pluginStore.setEnabled(id, enabled) }
+
+    fun setPluginSecrets(id: String, values: Map<String, String>) = pluginAction { pluginStore.setSecrets(id, values) }
+
+    fun removePlugin(id: String) = pluginAction { pluginStore.remove(id) }
+
+    /** Menambah plugin dari teks manifest. Mengembalikan pesan error, atau null bila berhasil. */
+    suspend fun addPlugin(json: String): String? = kotlinx.coroutines.withContext(Dispatchers.IO) {
+        runCatching { pluginStore.add(Plugin.parse(json)) }
+            .also { reloadPlugins() }
+            .exceptionOrNull()?.let { it.message ?: "Manifest tidak valid" }
     }
 
     fun stop() { job?.cancel() }
@@ -125,7 +191,9 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
         store.clearSiwcSession()
         cache.clear()
         chats.clear()
+        runCatching { pluginStore.clear() }
         _state.value = ChatState(status = "Token lokal dan riwayat dihapus")
+        viewModelScope.launch(Dispatchers.IO) { reloadPlugins() }
     }
 
     /** Satu pekerjaan pada satu waktu, dengan penanganan error seragam. */

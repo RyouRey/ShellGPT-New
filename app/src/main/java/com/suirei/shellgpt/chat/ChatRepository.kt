@@ -50,26 +50,44 @@ class ChatRepository(
                 .sortedBy { it.hidden }
         }
 
-    /** [history] berisi pasangan role ke teks. [onDelta] dipanggil dari thread IO. */
-    suspend fun stream(
+    /** Panggilan function tool dari model. [arguments] berupa JSON mentah. */
+    data class ToolCall(val callId: String, val name: String, val arguments: String)
+
+    /** Panggilan tool MCP yang sudah dijalankan OpenAI selama satu putaran. */
+    data class McpCall(val server: String, val tool: String, val error: String?)
+
+    /** Hasil satu putaran: teks jawaban dan function tool yang diminta model (kosong bila selesai). */
+    data class Turn(val text: String, val calls: List<ToolCall>)
+
+    /**
+     * Satu putaran Responses API (stream). [input] berisi item percakapan; pemanggil menambahkan
+     * hasil function tool lalu memanggil lagi sampai [Turn.calls] kosong. Tool MCP dijalankan
+     * langsung oleh OpenAI dan hanya dilaporkan lewat [onMcp]. Callback dipanggil dari thread IO.
+     */
+    suspend fun turn(
         model: String,
         instructions: String?,
-        history: List<Pair<String, String>>,
-        onDelta: (String) -> Unit
-    ) {
-        val input = JSONArray()
-        history.forEach { (role, text) -> input.put(JSONObject().put("role", role).put("content", text)) }
+        input: JSONArray,
+        tools: JSONArray?,
+        onDelta: (String) -> Unit,
+        onMcp: (McpCall) -> Unit = {}
+    ): Turn {
         val body = JSONObject()
             .put("model", model).put("input", input)
-            .apply { if (!instructions.isNullOrBlank()) put("instructions", instructions) }
             .put("store", false).put("stream", true)
+            .apply {
+                if (!instructions.isNullOrBlank()) put("instructions", instructions)
+                if (tools != null && tools.length() > 0) put("tools", tools).put("parallel_tool_calls", false)
+            }
             .toString()
 
-        request({
+        return request({
             Request.Builder().url("$BASE/responses")
                 .post(body.toRequestBody("application/json; charset=utf-8".toMediaType()))
         }) { response ->
             val source = response.body?.source() ?: error("Respons kosong")
+            val text = StringBuilder()
+            val calls = mutableListOf<ToolCall>()
             var completed = false
             while (!completed) {
                 val line = source.readUtf8Line() ?: break
@@ -78,7 +96,33 @@ class ChatRepository(
                 if (data.isEmpty() || data == "[DONE]") continue
                 val event = runCatching { JSONObject(data) }.getOrNull() ?: continue
                 when (event.optString("type")) {
-                    "response.output_text.delta" -> onDelta(event.optString("delta"))
+                    "response.output_text.delta" -> {
+                        val delta = event.optString("delta")
+                        text.append(delta)
+                        onDelta(delta)
+                    }
+                    "response.output_item.done" -> {
+                        val item = event.optJSONObject("item") ?: JSONObject()
+                        when (item.optString("type")) {
+                            "function_call" -> calls += ToolCall(
+                                callId = item.optString("call_id"),
+                                name = item.optString("name"),
+                                arguments = item.optString("arguments", "{}")
+                            )
+                            "mcp_call" -> onMcp(
+                                McpCall(
+                                    server = item.optString("server_label"),
+                                    tool = item.optString("name"),
+                                    error = item.opt("error")?.takeIf { it != JSONObject.NULL }?.let { e ->
+                                        (e as? JSONObject)?.optString("message") ?: e.toString()
+                                    }?.ifBlank { null }
+                                )
+                            )
+                            "mcp_list_tools" -> item.opt("error")?.takeIf { it != JSONObject.NULL }?.let { e ->
+                                onMcp(McpCall(item.optString("server_label"), "(daftar tool)", e.toString()))
+                            }
+                        }
+                    }
                     "response.completed" -> completed = true
                     "response.incomplete" -> error("Respons terpotong sebelum selesai")
                     "response.failed" -> error(
@@ -92,6 +136,7 @@ class ChatRepository(
                 }
             }
             if (!completed) error("Stream berakhir sebelum selesai")
+            Turn(text.toString(), calls)
         }
     }
 

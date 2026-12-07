@@ -39,6 +39,8 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.compose.ui.res.stringResource
 import com.suirei.shellgpt.R
 import com.suirei.shellgpt.chat.Message
+import com.suirei.shellgpt.chat.ToolUse
+import androidx.compose.material.icons.rounded.Extension
 
 @Composable
 fun ChatScreen(vm: ChatViewModel = viewModel()) {
@@ -46,7 +48,8 @@ fun ChatScreen(vm: ChatViewModel = viewModel()) {
     val activity = LocalContext.current as? Activity
     var draft by rememberSaveable { mutableStateOf("") }
     var drawer by rememberSaveable { mutableStateOf(false) }
-    BackHandler(enabled = drawer) { drawer = false }
+    var plugins by rememberSaveable { mutableStateOf(false) }
+    BackHandler(enabled = drawer && !plugins) { drawer = false }
 
     Box(Modifier.fillMaxSize().background(Bg)) {
         Column(Modifier.fillMaxSize().safeDrawingPadding()) {
@@ -67,7 +70,14 @@ fun ChatScreen(vm: ChatViewModel = viewModel()) {
             enter = slideInHorizontally { -it },
             exit = slideOutHorizontally { -it }
         ) {
-            Drawer(state, vm, onClose = { drawer = false })
+            Drawer(state, vm, onClose = { drawer = false }, onOpenPlugins = { drawer = false; plugins = true })
+        }
+        AnimatedVisibility(
+            visible = plugins,
+            enter = slideInHorizontally { it },
+            exit = slideOutHorizontally { it }
+        ) {
+            PluginScreen(state, vm, onBack = { plugins = false })
         }
     }
 }
@@ -167,6 +177,11 @@ private fun MessageItem(message: Message, waiting: Boolean) {
         }
     } else {
         Column(Modifier.fillMaxWidth()) {
+            if (message.tools.isNotEmpty()) {
+                Column(Modifier.padding(bottom = Space.sm), verticalArrangement = Arrangement.spacedBy(Space.xs)) {
+                    message.tools.forEach { ToolNote(it) }
+                }
+            }
             if (message.text.isEmpty() && waiting) TypingDots()
             if (message.text.isNotEmpty()) {
                 SelectionContainer {
@@ -175,6 +190,27 @@ private fun MessageItem(message: Message, waiting: Boolean) {
             }
             message.error?.let { ErrorNote(it) }
         }
+    }
+}
+
+/** Catatan pemakaian plugin: satu baris kecil, tanpa detail teknis. */
+@Composable
+private fun ToolNote(use: ToolUse) {
+    val failed = use.error != null
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Icon(
+            if (failed) Icons.Rounded.ErrorOutline else Icons.Rounded.Extension, null,
+            tint = if (failed) Danger else Accent, modifier = Modifier.size(14.dp)
+        )
+        Spacer(Modifier.width(Space.sm))
+        Text(
+            buildString {
+                append(use.plugin).append(" · ").append(use.action)
+                use.error?.let { append(" · ").append(it) }
+            },
+            style = MaterialTheme.typography.labelMedium, color = if (failed) Danger else Muted,
+            maxLines = 2, overflow = TextOverflow.Ellipsis
+        )
     }
 }
 

@@ -40,7 +40,7 @@ import java.util.Calendar
 
 /** Menu samping layar penuh. */
 @Composable
-fun Drawer(state: ChatState, vm: ChatViewModel, onClose: () -> Unit) {
+fun Drawer(state: ChatState, vm: ChatViewModel, onClose: () -> Unit, onOpenPlugins: () -> Unit) {
     val groups = remember(state.conversations) { groupByDate(state.conversations.filter { it.messages.isNotEmpty() }) }
 
     Box(Modifier.fillMaxSize().background(Bg).safeDrawingPadding()) {
@@ -52,11 +52,11 @@ fun Drawer(state: ChatState, vm: ChatViewModel, onClose: () -> Unit) {
             item { Spacer(Modifier.height(Space.lg)); SettingsCard(state, vm) }
             item {
                 Spacer(Modifier.height(Space.md))
-                // Branch main-test: tanpa Termux; tombol menu ini belum punya fungsi.
+                // Pustaka, Proyek, dan Terminal belum punya fungsi di branch main-test.
                 NavRow(Icons.AutoMirrored.Rounded.LibraryBooks, "Pustaka") {}
                 NavRow(Icons.Rounded.Folder, "Proyek") {}
                 NavRow(Icons.Rounded.Terminal, "Terminal") {}
-                NavRow(Icons.Rounded.Extension, "Plugin") {}
+                NavRow(Icons.Rounded.Extension, "Plugin", onClick = onOpenPlugins)
                 HorizontalDivider(Modifier.padding(vertical = Space.md), color = Line)
             }
             if (groups.isEmpty()) {
@@ -256,7 +256,7 @@ private fun AccountSheet(state: ChatState, vm: ChatViewModel, onDismiss: () -> U
                 vm.signOut(); onDismiss()
             }
             Text(
-                "Keluar menghapus token dan riwayat obrolan di perangkat ini.",
+                "Keluar menghapus token, riwayat obrolan, dan pengaturan plugin di perangkat ini.",
                 style = MaterialTheme.typography.bodySmall, color = Muted,
                 modifier = Modifier.padding(horizontal = Space.xl, vertical = Space.xs)
             )

@@ -1,0 +1,18 @@
+{
+  "id": "elf-analysis",
+  "name": "Analisis ELF",
+  "version": "1.0",
+  "author": "ShellGPT",
+  "description": "Memeriksa file ELF (.so, executable Android): arsitektur, simbol import/export, dependensi, string, JNI, disassembly, dan patch byte yang aman.",
+  "skill": "# Analisis ELF (.so / binary Android)\n\nPakai saat pengguna ingin memeriksa file ELF: library .so dari APK, executable, atau hasil dump.\n\n## Alur kerja\n1. Identifikasi dulu: `file`, `sha256sum`, `readelf -h` (arsitektur: AArch64 = arm64-v8a, ARM = armeabi-v7a). Kerjakan pada salinan.\n2. Struktur: `readelf -lW` (segment), `readelf -SW` (section), `readelf -dW` (NEEDED, SONAME, RUNPATH).\n3. Simbol: `readelf --dyn-syms -W` atau `nm -DC`. `UND` = import; selain itu didefinisikan di file, tetapi belum tentu API publik (cek Bind, Vis, versi simbol).\n4. String: `strings -a -t x -n 6`.\n5. JNI: cari `Java_`, `JNI_OnLoad`, `RegisterNatives`. Kosong bukan berarti tidak ada JNI: fungsi bisa didaftarkan saat runtime.\n6. Disassembly dan fungsi: `llvm-objdump -d --disassemble-symbols=NAMA`, atau `r2 -A` lalu `afl`, `pdf @ ALAMAT`, `axt`.\n7. Dependensi: `patchelf --print-needed`, `rabin2 -l`.\n\n## Hal yang sering keliru (jelaskan bila relevan)\n- Section dan segment berbeda; loader hanya butuh program header. Tanpa `.symtab` hanya berarti di-strip.\n- `Value` simbol pada .so adalah alamat virtual relatif, bukan offset file. Offset file = p_offset + (vaddr - p_vaddr) dari PT_LOAD yang memuatnya. Alamat runtime = load bias + Value (ASLR).\n- Stripped, packed, obfuscated, dan encrypted adalah masalah berbeda. `upx -t` yang gagal bukan bukti file terenkripsi.\n- File ELF yang bisa dibaca belum tentu bisa dijalankan di HP (ABI, Bionic vs glibc, API level).\n\n## Patch byte\nSelalu pada salinan dan simpan hash. Byte instruksi dari `llvm-mc --triple=aarch64 --show-encoding` (nop = 1f 20 03 d5). Tulis dengan `dd conv=notrunc` di FILE OFFSET, lalu validasi `eu-elflint` dan `readelf -h -l -d`.\n\n## Batasan\nDecompiler (Ghidra, IDA) paling praktis di PC. Runtime hooking (Frida, strace attach, gdb attach) butuh root dan bisa ditolak SELinux. Hanya untuk file atau aplikasi milik pengguna atau yang boleh dianalisis.\n",
+  "packages": [
+    "binutils",
+    "llvm",
+    "elfutils",
+    "radare2",
+    "patchelf",
+    "file",
+    "xxd",
+    "python"
+  ]
+}
