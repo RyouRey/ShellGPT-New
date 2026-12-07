@@ -2,8 +2,6 @@ alass	exit 1	2026-12-07
 alpine	exit 1	2026-12-07
 alsa-plugins	exit 1	2026-12-07
 ant	exit 1	2026-12-07
-apksigner	exit 1	2026-12-07
-apktool	exit 1	2026-12-07
 arpack-ng	exit 1	2026-12-07
 arturo	exit 1	2026-12-07
 asciinema	exit 1	2026-12-07
