@@ -51,11 +51,17 @@ class ChatRepository(
         }
 
     /** [history] berisi pasangan role ke teks. [onDelta] dipanggil dari thread IO. */
-    suspend fun stream(model: String, history: List<Pair<String, String>>, onDelta: (String) -> Unit) {
+    suspend fun stream(
+        model: String,
+        instructions: String?,
+        history: List<Pair<String, String>>,
+        onDelta: (String) -> Unit
+    ) {
         val input = JSONArray()
         history.forEach { (role, text) -> input.put(JSONObject().put("role", role).put("content", text)) }
         val body = JSONObject()
             .put("model", model).put("input", input)
+            .apply { if (!instructions.isNullOrBlank()) put("instructions", instructions) }
             .put("store", false).put("stream", true)
             .toString()
 

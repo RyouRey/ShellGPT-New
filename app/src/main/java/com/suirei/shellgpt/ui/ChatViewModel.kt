@@ -13,6 +13,7 @@ import com.suirei.shellgpt.chat.Conversation
 import com.suirei.shellgpt.chat.Message
 import com.suirei.shellgpt.chat.Model
 import com.suirei.shellgpt.chat.ModelCache
+import com.suirei.shellgpt.chat.Persona
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -103,7 +104,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
             "ChatGPT sedang menjawab...",
             onError = { message -> editMessage(id, answer.id) { it.copy(error = message) } }
         ) {
-            chat.stream(current.selectedModel, history) { delta ->
+            chat.stream(current.selectedModel, Persona.instructions(terminalConnected = false), history) { delta ->
                 editMessage(id, answer.id) { it.copy(text = it.text + delta) }
             }
         }
