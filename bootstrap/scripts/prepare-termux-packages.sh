@@ -199,6 +199,17 @@ if [ -f build-package.sh ] && ! grep -q 'SHELLGPT: hapus .la' build-package.sh; 
   grep -q 'SHELLGPT: hapus .la' build-package.sh || { echo "Tambalan .la gagal" >&2; exit 1; }
 fi
 
+# Paket .deb di GitHub dibatasi 100 MB per file; openjdk-21 (101 MB) melewatinya.
+# Pindahkan jmods (hanya untuk jlink) ke subpaket -jmods. java.desktop.jmod tetap di -x.
+for v in 17 21; do
+  d=packages/openjdk-$v
+  [ -f "$d/build.sh" ] || continue
+  printf '%s\n' \
+    'TERMUX_SUBPKG_DESCRIPTION="JMOD files for jlink (ShellGPT: dipisah agar paket utama < 100 MB)"' \
+    "TERMUX_SUBPKG_INCLUDE=\"lib/jvm/java-$v-openjdk/jmods/!(java.desktop).jmod\"" \
+    > "$d/openjdk-$v-jmods.subpackage.sh"
+done
+
 # Resep tambahan ShellGPT (bootstrap/recipes/<nama>) disalin ke packages/<nama>.
 R="$HERE/../recipes"
 if [ -d "$R" ]; then

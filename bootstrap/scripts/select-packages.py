@@ -98,12 +98,10 @@ def main() -> None:
         if "@all" in listed:
             print("packages.txt memuat @all: repo tidak dipangkas")
         else:
-            keep = set()
-            for name in listed:
-                keep.add(name)
-                recipe_dirs = [a.termux_packages / d / name for d in dirs if (a.termux_packages / d / name / "build.sh").is_file()]
-                for rd in recipe_dirs:
-                    keep.update(x.name[: -len(".subpackage.sh")] for x in rd.glob("*.subpackage.sh"))
+            # Hanya nama yang tertulis (dependensinya ditambahkan saat publish). Subpaket lain dari
+            # resep yang sama (-source, -x, -dev, mlir, ...) tidak ikut, supaya repo tetap kecil;
+            # tulis namanya di packages.txt bila dibutuhkan.
+            keep = set(listed)
             a.keep_output.write_text("".join(f"{k}\n" for k in sorted(keep)))
             print(f"Paket yang dipertahankan di repo (belum termasuk dependensi): {len(keep)}")
 

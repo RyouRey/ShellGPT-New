@@ -6,7 +6,8 @@
 # kecuali workflow dijalankan dengan force.
 #
 # Repo apt hanya berisi: paket bootstrap (base-packages.txt), paket di daftar ini,
-# dan dependensinya. Paket lain dihapus saat publish (GitHub Pages dibatasi 1 GB).
+# dan dependensinya. Subpaket tidak ikut otomatis: tulis namanya sendiri (mis. frida-python).
+# Paket lain dihapus saat publish (GitHub Pages dibatasi 1 GB; patokan proyek: <= 800 MB).
 # Untuk paket baru, tambahkan namanya di sini lalu jalankan mode packages.
 
 # Bahasa dan alat umum
@@ -71,7 +72,9 @@ ired
 hexer
 
 # APK, DEX, JNI (Java dulu, karena tool APK bergantung padanya)
+# Tool APK Termux memakai openjdk-21; jmods kedua JDK dipisah ke subpaket -jmods.
 openjdk-17
+openjdk-21
 aapt
 aapt2
 apksigner
@@ -93,7 +96,9 @@ libandroid-selinux
 
 # Instrumentasi dan rakitan (frida dari root-packages Termux; sisanya resep ShellGPT di bootstrap/recipes)
 frida
+frida-python
 keystone
+python-keystone
 python-lief
 r2ghidra
 rz-ghidra
