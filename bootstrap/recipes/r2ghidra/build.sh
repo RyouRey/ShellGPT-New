@@ -33,7 +33,11 @@ termux_step_post_get_source() {
 }
 
 termux_step_host_build() {
+	# termux_setup_meson menulis cross-file dari variabel toolchain yang belum ada di host build
+	# (cara yang sama dengan resep glib upstream).
+	AR=;CC=;CFLAGS=;CPPFLAGS=;CXX=;CXXFLAGS=;LD=;LDFLAGS=;PKG_CONFIG=;STRIP=
 	termux_setup_meson
+	unset AR CC CFLAGS CPPFLAGS CXX CXXFLAGS LD LDFLAGS PKG_CONFIG STRIP
 	termux_setup_ninja
 	# Build native (tanpa cross-file): hanya sleighc yang dibutuhkan.
 	$TERMUX_MESON setup gn "$TERMUX_PKG_SRCDIR/subprojects/ghidra-native" -Dtests=false
