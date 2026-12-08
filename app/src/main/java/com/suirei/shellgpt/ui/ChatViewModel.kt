@@ -36,6 +36,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.delay
 import java.util.UUID
 import kotlin.random.Random
 
@@ -94,6 +95,11 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
          * henti, rangkaian diputus di sini supaya kuota tidak habis.
          */
         const val SAFETY_CAP = 20
+        /** Grup harus sepi selama waktu acak di rentang ini sebelum ada yang memulai obrolan sendiri. */
+        const val SPONTANEOUS_MIN_QUIET = 90_000L
+        const val SPONTANEOUS_MAX_QUIET = 8 * 60_000L
+        /** Paling banyak topik spontan berturut-turut tanpa tanggapan pengguna. */
+        const val SPONTANEOUS_MAX_UNANSWERED = 3
     }
 
     private val store = EncryptedSiwcTokenStore(application)
@@ -166,6 +172,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
         }
 
         if (current.mode == ChatMode.GROUP) {
+            unanswered = 0
             resetGroupIfExpired()
             if (groqStore.groupStarted == 0L) {
                 val now = System.currentTimeMillis()
@@ -208,14 +215,19 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
      * Pesan untuk AI lain wajib dibalas AI itu. Rangkaian berhenti saat ada yang memilih diam setelah
      * obrolan berjalan (atau keduanya diam), lalu giliran pengguna. Pengguna juga bisa menyela kapan saja.
      */
-    private suspend fun groupChat(id: String, current: ChatState, first: String) {
+    private suspend fun groupChat(id: String, current: ChatState, first: String, opener: String? = null) {
         val user = userName(current)
         var speaker = first
         var mustReply = false
         var spoke = 0
         var passes = 0
         while (spoke < SAFETY_CAP) {
-            val nudge = if (mustReply) Persona.yourTurn(GroupTranscript.name(other(speaker))) else null
+            val nudge = when {
+                // Pembuka obrolan spontan: hanya untuk pembicara pertama.
+                opener != null && spoke == 0 && passes == 0 -> opener
+                mustReply -> Persona.yourTurn(GroupTranscript.name(other(speaker)))
+                else -> null
+            }
             val said = if (speaker == Speaker.CHATGPT) chatgptTurn(id, current, group = true, nudge = nudge)
             else groqTurn(id, user, nudge)
 
@@ -404,7 +416,90 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
     fun openGroup() {
         if (_state.value.busy) return
         resetGroupIfExpired()
+        groupOpenedAt = System.currentTimeMillis()
         _state.update { it.copy(currentId = GROUP_ID) }
+        updateSpontaneous()
+    }
+
+    // ---- Obrolan spontan di grup ----
+
+    /** Aplikasi sedang tampil di layar. */
+    private var foreground = false
+    private var spontaneousJob: Job? = null
+    private var groupOpenedAt = 0L
+    /** Lama sepi (ms) sebelum ada yang memulai obrolan; diacak ulang setiap kali. */
+    private var quietThreshold = randomQuiet()
+    /** Topik spontan berturut-turut yang belum ditanggapi pengguna. */
+    private var unanswered = 0
+
+    private fun randomQuiet() = Random.nextLong(SPONTANEOUS_MIN_QUIET, SPONTANEOUS_MAX_QUIET)
+
+    /** Dipanggil layar saat aplikasi tampil atau ditinggalkan. */
+    fun setForeground(value: Boolean) {
+        foreground = value
+        updateSpontaneous()
+    }
+
+    /**
+     * Saat obrolan grup terbuka di layar, ChatGPT atau Groq sesekali memulai obrolan sendiri setelah grup
+     * sepi selama waktu acak, dengan topik acak. Berhenti saat aplikasi ditutup atau pindah obrolan.
+     */
+    private fun updateSpontaneous() {
+        val active = foreground && _state.value.currentId == GROUP_ID
+        if (!active) {
+            spontaneousJob?.cancel()
+            spontaneousJob = null
+            return
+        }
+        if (spontaneousJob?.isActive == true) return
+        spontaneousJob = viewModelScope.launch {
+            while (true) {
+                delay(Random.nextLong(15_000, 40_000))
+                maybeStartTopic()
+            }
+        }
+    }
+
+    private fun maybeStartTopic() {
+        val s = _state.value
+        if (s.busy || !s.connected || s.selectedModel.isBlank() || s.currentId != GROUP_ID) return
+        // Kalau beberapa topik tidak ditanggapi, mereka berhenti memulai sampai pengguna menulis lagi (hemat kuota).
+        if (unanswered >= SPONTANEOUS_MAX_UNANSWERED) return
+        val last = s.conversations.firstOrNull { it.id == GROUP_ID }?.updated ?: groupOpenedAt
+        if (System.currentTimeMillis() - last < quietThreshold) return
+        quietThreshold = randomQuiet()
+        unanswered++
+
+        resetGroupIfExpired()
+        if (groqStore.groupStarted == 0L) {
+            val now = System.currentTimeMillis()
+            groqStore.groupStarted = now
+            _state.update { it.copy(groupStarted = now) }
+        }
+        val first = if (groqAvailable() && Random.nextBoolean()) Speaker.GROQ else Speaker.CHATGPT
+        val user = userName(s)
+        val opener = Persona.opener(
+            user = user,
+            other = if (first == Speaker.CHATGPT) "Groq" else "ChatGPT",
+            topic = Persona.TOPICS.random(),
+            time = timeOfDay()
+        )
+        run("Sedang mengetik...") { groupChat(GROUP_ID, _state.value, first, opener) }
+    }
+
+    /** Waktu setempat untuk pembuka obrolan, misalnya "Rabu malam, 21.15". */
+    private fun timeOfDay(): String {
+        val c = java.util.Calendar.getInstance()
+        val hour = c.get(java.util.Calendar.HOUR_OF_DAY)
+        val part = when (hour) {
+            in 4..10 -> "pagi"
+            in 11..14 -> "siang"
+            in 15..17 -> "sore"
+            else -> "malam"
+        }
+        val day = java.text.SimpleDateFormat("EEEE", java.util.Locale("id", "ID")).format(c.time)
+        val clock = java.text.SimpleDateFormat("HH.mm", java.util.Locale("id", "ID")).format(c.time)
+        return "$day $part, $clock"
     }
 
     /** Obrolan grup tidak masuk riwayat: isinya dihapus 7 hari setelah dimulai. */
@@ -549,10 +644,12 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
 
     fun newChat() {
         if (!_state.value.busy) _state.update { it.copy(currentId = null) }
+        updateSpontaneous()
     }
 
     fun openChat(id: String) {
         if (!_state.value.busy) _state.update { it.copy(currentId = id) }
+        updateSpontaneous()
     }
 
     fun signOut() {

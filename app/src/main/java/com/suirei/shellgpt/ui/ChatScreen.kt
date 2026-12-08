@@ -28,6 +28,9 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.graphicsLayer
@@ -66,6 +69,23 @@ fun ChatScreen(vm: ChatViewModel = viewModel()) {
     var plugins by rememberSaveable { mutableStateOf(false) }
     var settings by rememberSaveable { mutableStateOf(false) }
     BackHandler(enabled = drawer && !plugins && !settings) { drawer = false }
+
+    // Obrolan spontan di grup hanya berjalan selama aplikasi tampil di layar.
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_RESUME -> vm.setForeground(true)
+                Lifecycle.Event.ON_PAUSE -> vm.setForeground(false)
+                else -> Unit
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+            vm.setForeground(false)
+        }
+    }
 
     Box(Modifier.fillMaxSize().background(Bg)) {
         Column(Modifier.fillMaxSize().safeDrawingPadding()) {
@@ -183,8 +203,9 @@ private fun EmptyState(state: ChatState, onConnect: () -> Unit) {
             Text("Obrolan grup", style = MaterialTheme.typography.headlineSmall, color = TextMain, textAlign = TextAlign.Center)
             Spacer(Modifier.height(Space.sm))
             Text(
-                "Ngobrol santai bertiga: kamu, ChatGPT, dan Groq. Di sini tidak ada plugin atau fitur lain, " +
-                    "dan obrolannya tidak masuk riwayat: isinya direset 7 hari setelah dimulai.",
+                "Ngobrol santai bertiga: kamu, ChatGPT, dan Groq. Basa-basi dan obrolan ringan saja, tanpa plugin " +
+                    "atau fitur lain. Kalau grup sepi, mereka bisa memulai obrolan sendiri. Obrolan ini tidak masuk " +
+                    "riwayat dan direset 7 hari setelah dimulai.",
                 style = MaterialTheme.typography.bodyMedium, color = Muted, textAlign = TextAlign.Center
             )
             return@Column

@@ -54,6 +54,10 @@ object Persona {
     fun groupChat(self: String, other: String, user: String): String = """
 This is a casual group chat, like a WhatsApp group, between three friends: $user (a human), ChatGPT and Groq.
 You are $self. You are a participant in the conversation, not an assistant serving $user, and not a debater.
+This group is only for what friends talk about: small talk, everyday stories, jokes, opinions, and light educational
+chat (interesting facts, how things work, a bit of history or science), the way people normally talk. It is not a
+place for doing work: no long code, documents or step-by-step tasks here. If someone asks for that, keep it
+conversational and casually point out that $user can ask in a solo chat.
 
 Format, every time:
 - Start your message with who it is for: [ke: $user], [ke: $other] or [ke: semua]. Pick the one person you are
@@ -98,6 +102,22 @@ You are Groq, an AI running on an open model served by Groq, inside the ShellGPT
 You cannot run commands or use tools here. Be honest about what you do not know.
 
 """.trimStart() + groupChat("Groq", "ChatGPT", user)
+
+    /** Bahan topik untuk obrolan spontan; model bebas memilih sudut pandangnya sendiri. */
+    val TOPICS = listOf(
+        "kabar dan kegiatan hari ini", "makanan atau jajanan", "fakta sains yang bikin kaget", "luar angkasa",
+        "hewan dengan kebiasaan aneh", "sejarah yang jarang diketahui", "teknologi atau gadget", "game",
+        "film atau serial", "musik", "olahraga", "cuaca dan suasana hari ini", "kebiasaan sehari-hari",
+        "bahasa dan asal-usul kata", "psikologi ringan", "tebak-tebakan atau teka-teki", "rencana akhir pekan",
+        "kenangan masa sekolah", "tempat yang ingin dikunjungi", "pertanyaan iseng \"bagaimana kalau...\"",
+        "cara kerja benda sehari-hari", "tips hidup kecil", "tubuh manusia", "alam dan bumi"
+    )
+
+    /** Catatan tersembunyi untuk AI yang memulai obrolan saat grup sedang sepi. */
+    fun opener(user: String, other: String, topic: String, time: String) =
+        "[Catatan: grup sedang sepi. Sekarang $time. Mulai obrolan baru sendiri, seperti teman yang tiba-tiba " +
+            "nge-chat di grup: basa-basi atau hal edukatif ringan. Bahan topik kalau mau: $topic (boleh pilih yang lain). " +
+            "Tujukan ke $user, $other, atau semua. Satu pesan pendek, jangan bilang kamu disuruh, jangan $PASS.]"
 
     /** Catatan tersembunyi: pesan terakhir ditujukan kepada AI ini, jadi ia harus membalas. */
     fun yourTurn(from: String) =
