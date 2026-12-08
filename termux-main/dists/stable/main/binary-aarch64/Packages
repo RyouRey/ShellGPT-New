@@ -2610,6 +2610,20 @@ MD5sum: afef4b5e3e7791b4c8324fdc0f9fc6cb
 SHA1: 8df1fe76ca24ec0333fb95aff0d713e2fcbf6f50
 SHA256: c03f2ec144ea3eff70024f089196f0e93168b470c45b3394f77cba729403adc0
 
+Package: r2ghidra
+Architecture: aarch64
+Installed-Size: 19832
+Maintainer: ShellGPT
+Version: 6.2.6
+Homepage: https://github.com/radareorg/r2ghidra
+Depends: libc++, radare2 (>= 6.2.6), zlib
+Description: Ghidra decompiler and Sleigh disassembler plugin for radare2
+Filename: pool/main/r/r2ghidra/r2ghidra_6.2.6_aarch64.deb
+Size: 7549448
+MD5sum: ff26e23ea7d182911595234e48184e94
+SHA1: 3332db21459c12f289a962daa595c7f05c1aa0a2
+SHA256: c998dff00c37e9ce6d48540496e3919860d766e6f643fb3abaa1307549e45c25
+
 Package: radare2
 Architecture: aarch64
 Installed-Size: 46056
