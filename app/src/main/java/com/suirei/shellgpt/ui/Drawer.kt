@@ -343,7 +343,7 @@ private fun GroqSheet(state: ChatState, vm: ChatViewModel, onDismiss: () -> Unit
         Column(Modifier.padding(horizontal = Space.xl)) {
             Text("Groq", style = MaterialTheme.typography.titleMedium, color = TextMain)
             Text(
-                "Dipakai di mode Grup dan Diskusi. Pakai API key gratis dari console.groq.com/keys. " +
+                "Dipakai di mode Ngobrol bertiga. Pakai API key gratis dari console.groq.com/keys. " +
                     "Tier gratis dibatasi per menit dan per hari; jangan kirim data sensitif.",
                 style = MaterialTheme.typography.bodySmall, color = Muted, modifier = Modifier.padding(top = Space.xs)
             )

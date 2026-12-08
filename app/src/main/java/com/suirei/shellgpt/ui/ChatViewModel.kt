@@ -18,6 +18,7 @@ import com.suirei.shellgpt.chat.GroqClient
 import com.suirei.shellgpt.chat.GroqLimitException
 import com.suirei.shellgpt.chat.GroqStore
 import com.suirei.shellgpt.chat.GroupTranscript
+import com.suirei.shellgpt.chat.ReplyFilter
 import com.suirei.shellgpt.chat.InstalledPlugin
 import com.suirei.shellgpt.chat.Speaker
 import com.suirei.shellgpt.chat.McpClient
@@ -36,6 +37,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.util.UUID
+import kotlin.random.Random
 
 data class ChatState(
     /** Terbaru di atas. */
@@ -73,7 +75,8 @@ data class GroqState(
 class ChatViewModel(application: Application) : AndroidViewModel(application) {
     private companion object {
         const val MAX_TOOL_ROUNDS = 8
-        const val DEBATE_ROUNDS = 3
+        /** Paling banyak pesan AI beruntun setelah satu pesan pengguna di mode Ngobrol. */
+        const val MAX_CHAIN = 4
     }
 
     private val store = EncryptedSiwcTokenStore(application)
@@ -131,60 +134,96 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
     fun send(raw: String) {
         val text = raw.trim()
         val current = _state.value
-        if (text.isEmpty() || current.busy || !current.connected || current.selectedModel.isBlank()) return
+        if (text.isEmpty() || !current.connected || current.selectedModel.isBlank()) return
+        if (current.busy) {
+            // Di mode Ngobrol pengguna boleh menyela: obrolan AI yang berjalan dihentikan, lalu pesan baru dikirim.
+            if (current.mode != ChatMode.GROUP) return
+            val running = job
+            running?.cancel()
+            viewModelScope.launch {
+                running?.join()
+                send(text)
+            }
+            return
+        }
 
         val id = current.currentId ?: UUID.randomUUID().toString()
         updateConversation(id) { it + Message(fromUser = true, text = text) }
 
+        when (current.mode) {
+            ChatMode.SOLO -> run("ChatGPT sedang menjawab...") { chatgptTurn(id, current, group = false) }
+            ChatMode.GROUP -> run("Sedang mengetik...") { groupChat(id, current, firstSpeaker(text)) }
+        }
+    }
+
+    /** Yang disebut (@groq atau @chatgpt) menjawab duluan; kalau tidak ada, acak seperti obrolan biasa. */
+    private fun firstSpeaker(text: String): String {
         val lower = text.lowercase()
-        val onlyGroq = "@groq" in lower && "@chatgpt" !in lower
-        val onlyChatgpt = "@chatgpt" in lower && "@groq" !in lower
-
-        run("ChatGPT sedang menjawab...") {
-            when (current.mode) {
-                ChatMode.SOLO -> chatgptTurn(id, current, labelled = false)
-                ChatMode.GROUP -> {
-                    if (!onlyGroq) chatgptTurn(id, current, labelled = true)
-                    if (!onlyChatgpt) groqTurn(id, debate = false)
-                }
-                ChatMode.DEBATE -> debate(id, current)
-            }
+        val groq = "@groq" in lower || Regex("""\bgroq\b""").containsMatchIn(lower)
+        val chatgpt = "@chatgpt" in lower || Regex("""\b(chatgpt|gpt)\b""").containsMatchIn(lower)
+        return when {
+            !groqAvailable() -> Speaker.CHATGPT
+            groq && !chatgpt -> Speaker.GROQ
+            chatgpt && !groq -> Speaker.CHATGPT
+            else -> if (Random.nextBoolean()) Speaker.CHATGPT else Speaker.GROQ
         }
     }
 
-    /** Diskusi otomatis: ChatGPT dan Groq bergantian, lalu ChatGPT menyimpulkan. */
-    private suspend fun debate(id: String, current: ChatState) {
-        for (round in 1..DEBATE_ROUNDS) {
-            val note = "[Diskusi putaran $round dari $DEBATE_ROUNDS.]"
-            chatgptTurn(id, current, labelled = true, extra = Persona.DEBATE, nudge = if (round > 1) note else null)
-            if (!groqTurn(id, debate = true)) break
-        }
-        chatgptTurn(
-            id, current, labelled = true,
-            nudge = "[Diskusi selesai. Tulis kesimpulan singkat untuk pengguna: poin yang disepakati, yang masih berbeda, dan saran akhir.]"
-        )
-    }
+    private fun groqAvailable() = _state.value.groq.online
 
     /**
-     * Satu jawaban ChatGPT (dengan plugin). [labelled]: pesan diberi label ChatGPT (mode grup/diskusi).
-     * [nudge]: catatan tambahan sebagai giliran pengguna, misalnya perintah menyimpulkan.
+     * Ngobrol bertiga: ChatGPT dan Groq bergiliran menanggapi siapa saja, dan masing-masing boleh diam.
+     * Berhenti bila keduanya diam berturut-turut atau setelah [MAX_CHAIN] pesan, supaya pengguna dapat giliran.
+     */
+    private suspend fun groupChat(id: String, current: ChatState, first: String) {
+        val user = userName(current)
+        var speaker = first
+        var silent = 0
+        var spoke = 0
+        while (spoke < MAX_CHAIN && silent < 2) {
+            val nudge = if (spoke >= 2) Persona.quietDown(user) else null
+            val said = if (speaker == Speaker.CHATGPT) {
+                chatgptTurn(id, current, group = true, nudge = nudge)
+            } else {
+                groqTurn(id, user, nudge)
+            }
+            if (said) { spoke++; silent = 0 } else silent++
+            if (!groqAvailable()) {
+                // Groq tidak ikut (belum diatur atau offline): ChatGPT menjawab sekali saja seperti biasa.
+                if (speaker == Speaker.GROQ && spoke == 0) chatgptTurn(id, current, group = true)
+                // Belum diatur: groqTurn hanya menampilkan pemberitahuan sekali.
+                if (!_state.value.groq.keySet) groqTurn(id, user)
+                break
+            }
+            speaker = if (speaker == Speaker.CHATGPT) Speaker.GROQ else Speaker.CHATGPT
+        }
+    }
+
+    /** Nama depan akun sebagai nama pengguna di grup. */
+    private fun userName(current: ChatState): String =
+        current.name.trim().split(" ").firstOrNull()?.takeIf { it.isNotBlank() } ?: "Pengguna"
+
+    /**
+     * Satu pesan ChatGPT (dengan plugin). [group]: mode Ngobrol, pesan diberi label dan boleh diam.
+     * [nudge]: catatan tersembunyi sebagai giliran pengguna. Mengembalikan false bila ChatGPT memilih diam.
      */
     private suspend fun chatgptTurn(
         id: String,
         current: ChatState,
-        labelled: Boolean,
-        extra: String? = null,
+        group: Boolean,
         nudge: String? = null
-    ) {
-        _state.update { it.copy(status = "ChatGPT sedang menjawab...") }
+    ): Boolean {
+        _state.update { it.copy(status = if (group) "ChatGPT sedang mengetik..." else "ChatGPT sedang menjawab...") }
+        val user = userName(current)
         val history = messagesOf(id)
-        val answer = Message(fromUser = false, text = "", speaker = if (labelled) Speaker.CHATGPT else null)
+        val answer = Message(fromUser = false, text = "", speaker = if (group) Speaker.CHATGPT else null)
         updateConversation(id) { it + answer }
         fun note(use: ToolUse) = editMessage(id, answer.id) { it.copy(tools = it.tools + use) }
+        val reply = ReplyFilter()
 
         val input = JSONArray()
-        if (labelled) {
-            GroupTranscript.build(history, Speaker.CHATGPT).forEach { (mine, t) ->
+        if (group) {
+            GroupTranscript.build(history, Speaker.CHATGPT, user).forEach { (mine, t) ->
                 input.put(JSONObject().put("role", if (mine) "assistant" else "user").put("content", t))
             }
         } else {
@@ -198,8 +237,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
             val plugins = PluginTools(current.plugins, connectors(current.plugins, ::note))
             val instructions = listOfNotNull(
                 Persona.instructions(terminalConnected = false),
-                if (labelled) Persona.CHATGPT_GROUP else null,
-                extra,
+                if (group) Persona.groupChat("ChatGPT", "Groq", user) else null,
                 plugins.instructions()
             ).joinToString("\n\n")
             val tools = plugins.tools()
@@ -207,9 +245,19 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
             repeat(MAX_TOOL_ROUNDS) {
                 val turn = chat.turn(
                     current.selectedModel, instructions, input, tools,
-                    onDelta = { delta -> editMessage(id, answer.id) { it.copy(text = it.text + delta) } }
+                    onDelta = { delta ->
+                        reply.add(delta)
+                        val shown = if (group) reply.visible else null
+                        editMessage(id, answer.id) { it.copy(text = shown ?: (it.text + delta)) }
+                    }
                 )
-                if (turn.calls.isEmpty()) return
+                if (turn.calls.isEmpty()) {
+                    if (group && reply.isPass && messageOf(id, answer.id)?.tools.isNullOrEmpty()) {
+                        removeMessage(id, answer.id)
+                        return false
+                    }
+                    return true
+                }
                 if (turn.text.isNotBlank()) input.put(JSONObject().put("role", "assistant").put("content", turn.text))
                 for (call in turn.calls) {
                     input.put(
@@ -220,11 +268,12 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
                     val handled = plugins.handle(call)
                     note(handled.note)
                     input.put(JSONObject().put("type", "function_call_output").put("call_id", call.callId).put("output", handled.output))
-                    _state.update { it.copy(status = "ChatGPT sedang menjawab...") }
+                    _state.update { it.copy(status = if (group) "ChatGPT sedang mengetik..." else "ChatGPT sedang menjawab...") }
                 }
             }
             error("Berhenti setelah $MAX_TOOL_ROUNDS putaran tool")
         } catch (e: CancellationException) {
+            dropIfEmpty(id, answer.id)
             throw e
         } catch (e: Exception) {
             editMessage(id, answer.id) { it.copy(error = e.message ?: "Kesalahan tidak diketahui") }
@@ -233,10 +282,10 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     /**
-     * Satu jawaban Groq. Mengembalikan false bila Groq tidak ikut (tanpa key, offline, atau kuota habis).
-     * Saat kuota habis, pemberitahuan "Groq offline" muncul sekali per masa offline, seperti di grup chat.
+     * Satu pesan Groq. Mengembalikan false bila Groq tidak ikut bicara: memilih diam, belum diatur, offline,
+     * atau kuota habis. Saat kuota habis, pemberitahuan "Groq offline" muncul sekali, seperti di grup WhatsApp.
      */
-    private suspend fun groqTurn(id: String, debate: Boolean): Boolean {
+    private suspend fun groqTurn(id: String, user: String, nudge: String? = null): Boolean {
         val g = _state.value.groq
         if (!g.keySet || g.model.isBlank()) {
             if (!g.notified) {
@@ -247,20 +296,27 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
         }
         if (!g.online) return false
 
-        _state.update { it.copy(status = "Groq sedang menjawab...") }
+        _state.update { it.copy(status = "Groq sedang mengetik...") }
         val history = messagesOf(id)
         val answer = Message(fromUser = false, text = "", speaker = Speaker.GROQ)
         updateConversation(id) { it + answer }
-        val turns = GroupTranscript.build(history, Speaker.GROQ)
-            .map { (mine, t) -> GroqClient.Turn(if (mine) "assistant" else "user", t) }
+        val turns = (GroupTranscript.build(history, Speaker.GROQ, user)
+            .map { (mine, t) -> GroqClient.Turn(if (mine) "assistant" else "user", t) } +
+            listOfNotNull(nudge?.let { GroqClient.Turn("user", it) }))
             .dropWhile { it.role == "assistant" }
+        val reply = ReplyFilter()
         return try {
-            GroqClient(groqStore.apiKey).stream(g.model, Persona.groq(debate), turns) { delta ->
-                editMessage(id, answer.id) { it.copy(text = it.text + delta) }
+            GroqClient(groqStore.apiKey).stream(g.model, Persona.groq(user), turns) { delta ->
+                reply.add(delta)
+                editMessage(id, answer.id) { it.copy(text = reply.visible) }
             }
             _state.update { it.copy(groq = it.groq.copy(notified = false, error = null)) }
-            true
+            if (reply.isPass) {
+                removeMessage(id, answer.id)
+                false
+            } else true
         } catch (e: CancellationException) {
+            dropIfEmpty(id, answer.id)
             throw e
         } catch (e: GroqLimitException) {
             removeMessage(id, answer.id)
@@ -272,6 +328,14 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
             editMessage(id, answer.id) { it.copy(error = e.message ?: "Groq gagal menjawab") }
             false
         }
+    }
+
+    private fun messageOf(id: String, messageId: String): Message? = messagesOf(id).firstOrNull { it.id == messageId }
+
+    /** Pesan yang terpotong sebelum ada isinya dibuang, supaya tidak ada gelembung kosong. */
+    private fun dropIfEmpty(id: String, messageId: String) {
+        val m = messageOf(id, messageId) ?: return
+        if (m.text.isBlank() && m.tools.isEmpty() && m.error == null) removeMessage(id, messageId)
     }
 
     private fun systemNotice(id: String, text: String) =

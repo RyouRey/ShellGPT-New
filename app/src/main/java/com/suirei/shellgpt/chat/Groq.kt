@@ -106,8 +106,8 @@ class GroqClient(private val apiKey: String) {
     }
 }
 
-/** Mode obrolan: hanya ChatGPT, grup bertiga, atau diskusi otomatis ChatGPT dan Groq. */
-enum class ChatMode(val label: String) { SOLO("Solo"), GROUP("Grup"), DEBATE("Diskusi") }
+/** Mode obrolan: hanya ChatGPT, atau ngobrol bertiga (pengguna, ChatGPT, Groq). */
+enum class ChatMode(val label: String) { SOLO("Solo"), GROUP("Ngobrol") }
 
 /** API key Groq (terenkripsi), model terpilih, dan mode obrolan. */
 class GroqStore(context: Context) {
@@ -128,7 +128,11 @@ class GroqStore(context: Context) {
         set(v) { prefs.edit().putString("model", v).commit() }
 
     var mode: ChatMode
-        get() = runCatching { ChatMode.valueOf(prefs.getString("mode", "SOLO")!!) }.getOrDefault(ChatMode.SOLO)
+        get() = when (prefs.getString("mode", "SOLO")) {
+            // Mode lama (Grup dan Diskusi) sekarang menjadi Ngobrol bertiga.
+            "GROUP", "DEBATE" -> ChatMode.GROUP
+            else -> ChatMode.SOLO
+        }
         set(v) { prefs.edit().putString("mode", v.name).commit() }
 
     fun clear() { prefs.edit().clear().commit() }
@@ -141,15 +145,18 @@ object GroupTranscript {
         else -> "ChatGPT"
     }
 
-    /** Pasangan (isSelf, teks). Pesan berurutan dari pihak yang sama digabung (giliran bergantian lebih rapi untuk kedua model). */
-    fun build(messages: List<Message>, self: String): List<Pair<Boolean, String>> {
+    /**
+     * Pasangan (isSelf, teks). Pesan berurutan dari pihak yang sama digabung (giliran bergantian lebih rapi
+     * untuk kedua model). Pesan pengguna diberi [user], biasanya nama depan akunnya.
+     */
+    fun build(messages: List<Message>, self: String, user: String): List<Pair<Boolean, String>> {
         val out = mutableListOf<Pair<Boolean, String>>()
         for (m in messages) {
             if (m.isSystem || m.text.isBlank()) continue
             val mine = !m.fromUser && m.aiName == self
             val text = when {
                 mine -> m.text
-                m.fromUser -> "Pengguna: ${m.text}"
+                m.fromUser -> "$user: ${m.text}"
                 else -> "${name(m.aiName)}: ${m.text}"
             }
             val last = out.lastOrNull()
@@ -158,4 +165,28 @@ object GroupTranscript {
         }
         return out
     }
+}
+
+/** Menyaring balasan AI selama streaming: menahan [Persona.PASS] dan membuang nama sendiri di awal pesan. */
+class ReplyFilter {
+    private val raw = StringBuilder()
+    private val namePrefix = Regex("""^\s*\**(ChatGPT|Groq)\**\s*:\s*""", RegexOption.IGNORE_CASE)
+
+    fun add(delta: String) { raw.append(delta) }
+
+    private val cleaned: String get() = raw.toString().replaceFirst(namePrefix, "")
+
+    /** Teks yang boleh ditampilkan sekarang (kosong selama masih mungkin berupa [diam]). */
+    val visible: String
+        get() {
+            val t = cleaned.trim().lowercase()
+            return if (t.isEmpty() || Persona.PASS.startsWith(t) || isPass) "" else cleaned
+        }
+
+    /** Peserta memilih diam (atau tidak menulis apa pun). */
+    val isPass: Boolean
+        get() {
+            val t = cleaned.trim().lowercase().trimEnd('.', '!')
+            return t.isEmpty() || t == Persona.PASS || t == "diam"
+        }
 }

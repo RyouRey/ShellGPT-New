@@ -291,8 +291,7 @@ private fun InputBar(
                     if (draft.isEmpty()) Text(
                         when (state.mode) {
                             ChatMode.SOLO -> "Chat dengan ChatGPT"
-                            ChatMode.GROUP -> "Chat dengan ChatGPT dan Groq"
-                            ChatMode.DEBATE -> "Topik diskusi ChatGPT dan Groq"
+                            ChatMode.GROUP -> "Ngobrol bareng ChatGPT dan Groq"
                         },
                         style = MaterialTheme.typography.bodyLarge, color = Muted, maxLines = 1, overflow = TextOverflow.Ellipsis
                     )
@@ -300,7 +299,9 @@ private fun InputBar(
                 }
             }
         )
-        if (state.busy) {
+        // Di mode Ngobrol pengguna boleh menyela saat AI masih mengetik, seperti di grup chat.
+        val canInterrupt = state.mode == ChatMode.GROUP && draft.isNotBlank()
+        if (state.busy && !canInterrupt) {
             IconCircleButton(Icons.Rounded.Stop, "Hentikan", vm::stop, tone = Tone.Neutral)
         } else {
             IconCircleButton(
@@ -330,8 +331,7 @@ private fun PlusMenu(state: ChatState, vm: ChatViewModel) {
                     if (selected) Icons.Rounded.CheckCircle else Icons.Rounded.RadioButtonUnchecked,
                     when (mode) {
                         ChatMode.SOLO -> "Solo: ChatGPT saja"
-                        ChatMode.GROUP -> "Grup: ChatGPT + Groq"
-                        ChatMode.DEBATE -> "Diskusi otomatis"
+                        ChatMode.GROUP -> "Ngobrol bertiga: kamu, ChatGPT, Groq"
                     },
                     color = if (selected) Accent else TextMain
                 ) { vm.setMode(mode); open = false }
