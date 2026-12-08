@@ -1,6 +1,12 @@
 package com.suirei.shellgpt.ui
 
+import android.Manifest
 import android.app.Activity
+import android.content.pm.PackageManager
+import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.ContextCompat
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.slideInHorizontally
@@ -69,6 +75,15 @@ fun ChatScreen(vm: ChatViewModel = viewModel()) {
     var plugins by rememberSaveable { mutableStateOf(false) }
     var settings by rememberSaveable { mutableStateOf(false) }
     BackHandler(enabled = drawer && !plugins && !settings) { drawer = false }
+
+    // Izin notifikasi (Android 13+) diminta saat obrolan grup dibuka, untuk pesan grup saat aplikasi ditutup.
+    val askNotify = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
+    val context = LocalContext.current
+    LaunchedEffect(state.mode, state.groupBackground) {
+        if (state.mode == ChatMode.GROUP && state.groupBackground && Build.VERSION.SDK_INT >= 33 &&
+            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) askNotify.launch(Manifest.permission.POST_NOTIFICATIONS)
+    }
 
     // Obrolan spontan di grup hanya berjalan selama aplikasi tampil di layar.
     val lifecycleOwner = LocalLifecycleOwner.current

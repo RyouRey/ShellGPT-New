@@ -127,6 +127,16 @@ class GroqStore(context: Context) {
         get() = prefs.getString("model", "").orEmpty()
         set(v) { prefs.edit().putString("model", v).commit() }
 
+    /** Obrolan grup tetap berjalan (dengan notifikasi) saat aplikasi ditutup. */
+    var backgroundEnabled: Boolean
+        get() = prefs.getBoolean("background", true)
+        set(v) { prefs.edit().putBoolean("background", v).commit() }
+
+    /** Topik spontan berturut-turut yang belum ditanggapi pengguna (dipakai layar dan latar belakang). */
+    var unanswered: Int
+        get() = prefs.getInt("unanswered", 0)
+        set(v) { prefs.edit().putInt("unanswered", v).commit() }
+
     /** Kapan obrolan grup yang sekarang dimulai (0 = belum ada). */
     var groupStarted: Long
         get() = prefs.getLong("group_started", 0)

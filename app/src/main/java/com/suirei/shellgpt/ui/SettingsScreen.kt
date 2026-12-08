@@ -1,6 +1,13 @@
 package com.suirei.shellgpt.ui
 
+import android.Manifest
+import android.content.pm.PackageManager
+import android.os.Build
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.ui.platform.LocalContext
+import androidx.core.content.ContextCompat
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -73,6 +80,29 @@ fun SettingsScreen(state: ChatState, vm: ChatViewModel, onBack: () -> Unit) {
 
             Spacer(Modifier.height(Space.sm))
             SectionTitle("Obrolan grup")
+            val askNotify = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
+            val context = LocalContext.current
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("Tetap ngobrol saat aplikasi ditutup", style = MaterialTheme.typography.labelLarge, color = TextMain)
+                    Text(
+                        "ChatGPT atau Groq sesekali memulai obrolan dan kamu dapat notifikasi. " +
+                            "Tidak ada pesan antara jam 23.00 dan 07.00. Memakai kuota ChatGPT dan Groq.",
+                        style = MaterialTheme.typography.bodySmall, color = Muted
+                    )
+                }
+                Spacer(Modifier.width(Space.md))
+                Switch(
+                    checked = state.groupBackground,
+                    onCheckedChange = { on ->
+                        vm.setGroupBackground(on)
+                        if (on && Build.VERSION.SDK_INT >= 33 &&
+                            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+                        ) askNotify.launch(Manifest.permission.POST_NOTIFICATIONS)
+                    },
+                    colors = appSwitchColors()
+                )
+            }
             Text(
                 if (state.groupStarted == 0L) "Belum dimulai. Obrolan grup direset 7 hari setelah pesan pertama."
                 else "Direset otomatis pada ${dateText(state.groupStarted + GROUP_LIFETIME)}.",

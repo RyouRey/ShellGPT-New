@@ -19,6 +19,10 @@ import com.suirei.shellgpt.chat.GroqLimitException
 import com.suirei.shellgpt.chat.GroqStore
 import com.suirei.shellgpt.chat.GroupTranscript
 import com.suirei.shellgpt.chat.ReplyFilter
+import com.suirei.shellgpt.chat.AppVisibility
+import com.suirei.shellgpt.chat.GroupChatWorker
+import com.suirei.shellgpt.chat.GroupNav
+import com.suirei.shellgpt.chat.GroupScheduler
 import com.suirei.shellgpt.chat.InstalledPlugin
 import com.suirei.shellgpt.chat.Speaker
 import com.suirei.shellgpt.chat.McpClient
@@ -55,7 +59,9 @@ data class ChatState(
     val plugins: List<InstalledPlugin> = emptyList(),
     val groq: GroqState = GroqState(),
     /** Kapan obrolan grup yang sekarang dimulai (0 = belum ada). Obrolan grup direset setelah 7 hari. */
-    val groupStarted: Long = 0
+    val groupStarted: Long = 0,
+    /** Obrolan grup tetap berjalan dengan notifikasi saat aplikasi ditutup. */
+    val groupBackground: Boolean = true
 ) {
     val messages: List<Message>
         get() = conversations.firstOrNull { it.id == currentId }?.messages.orEmpty()
@@ -114,6 +120,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
     private val _state = MutableStateFlow(
         ChatState(
             models = cache.load(), selectedModel = cache.selected, groupStarted = groqStore.groupStarted,
+            groupBackground = groqStore.backgroundEnabled,
             groq = GroqState(keySet = groqStore.apiKey.isNotBlank(), model = groqStore.model)
         )
     )
@@ -418,6 +425,11 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
         resetGroupIfExpired()
         groupOpenedAt = System.currentTimeMillis()
         _state.update { it.copy(currentId = GROUP_ID) }
+        // Pesan latar belakang sudah dibaca: hapus notifikasinya.
+        runCatching {
+            androidx.core.app.NotificationManagerCompat.from(getApplication())
+                .cancel(GroupChatWorker.NOTIFICATION_ID)
+        }
         updateSpontaneous()
     }
 
@@ -429,15 +441,48 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
     private var groupOpenedAt = 0L
     /** Lama sepi (ms) sebelum ada yang memulai obrolan; diacak ulang setiap kali. */
     private var quietThreshold = randomQuiet()
-    /** Topik spontan berturut-turut yang belum ditanggapi pengguna. */
-    private var unanswered = 0
+    /** Topik spontan berturut-turut yang belum ditanggapi pengguna (tersimpan, dipakai juga di latar belakang). */
+    private var unanswered: Int
+        get() = groqStore.unanswered
+        set(v) { groqStore.unanswered = v }
 
     private fun randomQuiet() = Random.nextLong(SPONTANEOUS_MIN_QUIET, SPONTANEOUS_MAX_QUIET)
 
     /** Dipanggil layar saat aplikasi tampil atau ditinggalkan. */
     fun setForeground(value: Boolean) {
         foreground = value
+        AppVisibility.foreground = value
+        if (value) {
+            if (groqStore.backgroundEnabled) GroupScheduler.ensure(getApplication())
+            // Pesan grup yang ditulis di latar belakang saat aplikasi tertutup.
+            if (!_state.value.busy) reloadConversations()
+            if (GroupNav.openRequested) {
+                GroupNav.openRequested = false
+                openGroup()
+            }
+        }
         updateSpontaneous()
+    }
+
+    private fun reloadConversations() {
+        viewModelScope.launch(Dispatchers.IO) {
+            val saved = chats.load().sortedByDescending { it.updated }
+            if (_state.value.busy) return@launch
+            _state.update { s ->
+                s.copy(
+                    conversations = saved,
+                    currentId = s.currentId?.takeIf { id -> id == GROUP_ID || saved.any { it.id == id } }
+                )
+            }
+            resetGroupIfExpired()
+        }
+    }
+
+    /** Menyalakan atau mematikan obrolan grup di latar belakang (dengan notifikasi). */
+    fun setGroupBackground(enabled: Boolean) {
+        groqStore.backgroundEnabled = enabled
+        _state.update { it.copy(groupBackground = enabled) }
+        if (enabled) GroupScheduler.ensure(getApplication()) else GroupScheduler.cancel(getApplication())
     }
 
     /**
@@ -659,6 +704,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
         chats.clear()
         runCatching { pluginStore.clear() }
         runCatching { groqStore.clear() }
+        GroupScheduler.cancel(getApplication())
         _state.value = ChatState(status = "Token lokal dan riwayat dihapus")
         viewModelScope.launch(Dispatchers.IO) { reloadPlugins() }
     }
