@@ -31,9 +31,19 @@ termux_step_post_get_source() {
 	sed -i 's|^\(    sleighc, proc_dir, stamp_path = sys.argv\[1:4\]\)$|\1\n    sleighc = os.environ.get("SHELLGPT_SLEIGHC", sleighc)|' "$f"
 	grep -q 'SHELLGPT_SLEIGHC' "$f" || termux_error_exit "Tambalan compile_sleigh.py gagal"
 
-	# Lokasi plugin radare2 di Termux: lib/radare2/<versi>.
-	sed -i "s|r2_plugdir = prefix + '/lib/radare2/plugins'|r2_plugdir = prefix + '/lib/radare2/${TERMUX_PKG_VERSION}'|" meson.build
+	# Lokasi plugin radare2 di Termux: lib/radare2/<versi>. meson.build menanyakannya ke program radare2,
+	# yang tidak ada di mesin build (run_command gagal walau check:false), jadi blok itu diganti nilai tetap.
+	python3 - "${TERMUX_PKG_VERSION}" <<'PY'
+import re, sys
+s = open("meson.build").read()
+block = re.compile(r"res = run_command\(\['radare2'.*?\nendif\n", re.S)
+new, n = block.subn("r2_plugdir = get_option('prefix') + '/lib/radare2/%s'\n" % sys.argv[1], s, count=1)
+if n != 1:
+    sys.exit("blok run_command radare2 tidak ditemukan")
+open("meson.build", "w").write(new)
+PY
 	grep -q "lib/radare2/${TERMUX_PKG_VERSION}'" meson.build || termux_error_exit "Tambalan r2_plugdir gagal"
+	! grep -q "run_command(\['radare2'" meson.build || termux_error_exit "run_command radare2 masih ada"
 }
 
 termux_step_host_build() {
