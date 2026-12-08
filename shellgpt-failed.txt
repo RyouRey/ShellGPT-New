@@ -2,6 +2,8 @@ alass	exit 1	2026-12-07
 alpine	exit 1	2026-12-07
 alsa-plugins	exit 1	2026-12-07
 ant	exit 1	2026-12-07
+apksigner	exit 2	2026-12-08
+apktool	exit 2	2026-12-08
 arpack-ng	exit 1	2026-12-07
 arturo	exit 1	2026-12-07
 asciinema	exit 1	2026-12-07
@@ -10,3 +12,7 @@ audiofile	exit 1	2026-12-07
 awscli	exit 255	2026-12-07
 bdsup2sub	exit 1	2026-12-07
 biome2	exit 101	2026-12-07
+d8	exit 2	2026-12-08
+dex2jar	exit 2	2026-12-08
+jadx	exit 2	2026-12-08
+openjdk-17	exit 2	2026-12-08

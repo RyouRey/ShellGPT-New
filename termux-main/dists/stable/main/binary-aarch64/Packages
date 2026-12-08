@@ -1744,10 +1744,10 @@ Breaks: util-linux (<< 2.38.1-1)
 Replaces: util-linux (<< 2.38.1-1)
 Description: Library for smart adaptive formatting of tabular data
 Filename: pool/main/libs/libsmartcols/libsmartcols_2.42.4_aarch64.deb
-Size: 103848
-MD5sum: 500ededc56d220b76690c43eafbde030
-SHA1: ebb6ccb69c807264a96262ff1a618adb8ae47850
-SHA256: 634a1b2e8a539cff0d420992b0e9a3ab6478f0a664b16401295a20c75d3f1e89
+Size: 103860
+MD5sum: d2983371a30cc9282dcc186fcd911ddd
+SHA1: 38e28d10f8ec344d78877ce6142d2548391a777c
+SHA256: 3ab0493f9958bf4c0add37726b43161566036e9bee898ee93c2029d22abf0ed6
 
 Package: libsqlite
 Architecture: aarch64
@@ -1892,10 +1892,10 @@ Breaks: libuuid-dev
 Replaces: libuuid-dev
 Description: Library for handling universally unique identifiers
 Filename: pool/main/libu/libuuid/libuuid_2.42.4_aarch64.deb
-Size: 15460
-MD5sum: f07ff5e50fea739393c923ae1f02273b
-SHA1: 3956381308755c329888085cfecf444ec64bb165
-SHA256: 04a4a2a88e0ae1f3f1691ca7b36fe9769064ebcc7b8e2fc08b213f6ec8798781
+Size: 15480
+MD5sum: 3cc80751017899f3186fe3d6e88f6d43
+SHA1: 8461596836010319370d90dc61b167f9874818a1
+SHA256: b388cc010417d812464cfba0b80403802af1abf207ab2c85d3a3ede4f55656ed
 
 Package: libuv
 Architecture: aarch64
@@ -2510,6 +2510,22 @@ MD5sum: 7481c9570a34328f609c3053cfc65a53
 SHA1: ea772a54783a3feb4db32f848f8b360dc332eebf
 SHA256: a4649b3fa0b828da194467a4f9c4adae68261532ce8e24042b72e64b088efc62
 
+Package: qemu-user-x86-64
+Architecture: aarch64
+Installed-Size: 2264
+Maintainer: @termux
+Version: 1:11.1.4
+Homepage: https://www.qemu.org
+Depends: glib, libandroid-shmem, libdw, libgnutls, libpixman
+Breaks: qemu-user-x86_64
+Replaces: qemu-user-x86_64
+Description: QEMU Linux user mode emulator
+Filename: pool/main/q/qemu-user-x86-64/qemu-user-x86-64_11.1.4_aarch64.deb
+Size: 573452
+MD5sum: afef4b5e3e7791b4c8324fdc0f9fc6cb
+SHA1: 8df1fe76ca24ec0333fb95aff0d713e2fcbf6f50
+SHA256: c03f2ec144ea3eff70024f089196f0e93168b470c45b3394f77cba729403adc0
+
 Package: radare2
 Architecture: aarch64
 Installed-Size: 46056
@@ -2894,7 +2910,7 @@ SHA256: d7ce99dfad584be9d3af3c6e82e3f5dc62d4dbb75e6806f1a858c9a6de985f59
 
 Package: util-linux
 Architecture: aarch64
-Installed-Size: 4668
+Installed-Size: 4556
 Maintainer: @termux
 Version: 2.42.4
 Homepage: https://en.wikipedia.org/wiki/Util-linux
@@ -2904,10 +2920,10 @@ Essential: yes
 Replaces: util-linux-dev
 Description: Miscellaneous system utilities
 Filename: pool/main/u/util-linux/util-linux_2.42.4_aarch64.deb
-Size: 797808
-MD5sum: 1a48e986060f5756e39fc6877816fd1e
-SHA1: 554ef9b7eadea6dbe939bbd59ba9bc779625c016
-SHA256: 454c7bbba605892543a4fbef2e6c47e79a4a05afcda0ffb6d2c7e21c20c672b4
+Size: 779532
+MD5sum: b531a49839fa42078cf7a5cf1ff12524
+SHA1: 61cb7d0e3092020bc70c5f84225de26015b37f7f
+SHA256: a359a5c54292f01c059e5fc8dea5a39ceb471de6024b6c45f888f5cfb75a0b27
 
 Package: wget
 Architecture: aarch64
