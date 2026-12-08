@@ -60,6 +60,7 @@ object GroupRules {
     fun timeOfDay(): String {
         val c = Calendar.getInstance()
         val part = when (c.get(Calendar.HOUR_OF_DAY)) {
+            in 0..3 -> "dini hari"
             in 4..10 -> "pagi"
             in 11..14 -> "siang"
             in 15..17 -> "sore"
@@ -67,8 +68,10 @@ object GroupRules {
         }
         val locale = Locale("id", "ID")
         val day = java.text.SimpleDateFormat("EEEE", locale).format(c.time)
+        val date = java.text.SimpleDateFormat("d MMMM yyyy", locale).format(c.time)
         val clock = java.text.SimpleDateFormat("HH.mm", locale).format(c.time)
-        return "$day $part, $clock"
+        val zone = java.util.TimeZone.getDefault().getDisplayName(false, java.util.TimeZone.SHORT, locale)
+        return "$day $part, $date, jam $clock $zone"
     }
 
     fun firstName(name: String): String =

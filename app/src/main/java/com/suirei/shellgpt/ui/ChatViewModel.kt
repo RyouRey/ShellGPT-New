@@ -532,20 +532,8 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
         run("Sedang mengetik...") { groupChat(GROUP_ID, _state.value, first, opener) }
     }
 
-    /** Waktu setempat untuk pembuka obrolan, misalnya "Rabu malam, 21.15". */
-    private fun timeOfDay(): String {
-        val c = java.util.Calendar.getInstance()
-        val hour = c.get(java.util.Calendar.HOUR_OF_DAY)
-        val part = when (hour) {
-            in 4..10 -> "pagi"
-            in 11..14 -> "siang"
-            in 15..17 -> "sore"
-            else -> "malam"
-        }
-        val day = java.text.SimpleDateFormat("EEEE", java.util.Locale("id", "ID")).format(c.time)
-        val clock = java.text.SimpleDateFormat("HH.mm", java.util.Locale("id", "ID")).format(c.time)
-        return "$day $part, $clock"
-    }
+    /** Waktu setempat untuk pembuka obrolan. */
+    private fun timeOfDay(): String = com.suirei.shellgpt.chat.GroupRules.timeOfDay()
 
     /** Obrolan grup tidak masuk riwayat: isinya dihapus 7 hari setelah dimulai. */
     private fun resetGroupIfExpired() {
