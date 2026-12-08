@@ -2,22 +2,22 @@ Origin: ShellGPT
 Label: ShellGPT
 Suite: stable
 Codename: stable
-Date: Tue, 08 Dec 2026 13:30:45 GMT
+Date: Tue, 08 Dec 2026 15:12:34 GMT
 Architectures: aarch64
 Components: main
 Description: ShellGPT termux-main
 MD5Sum:
- 613ed178a602f282284e3b90f7965b13       190628 Contents-aarch64.gz
- c167663450cfd900e492736e364a03fc       103822 main/binary-aarch64/Packages
- 172aedaaeac02a8b92bb540a444c8f85        35622 main/binary-aarch64/Packages.gz
- bfc9eecdc1dd09846ba029233225fe9a        31152 main/binary-aarch64/Packages.xz
+ 6d2c08e81e2672d2aff7c406a26de342       200873 Contents-aarch64.gz
+ bfe7ad6d2d4de798ef98930883a39d22       119800 main/binary-aarch64/Packages
+ 9fe710b2eff9ee7fd76ea2b8829ad3c0        41073 main/binary-aarch64/Packages.gz
+ f27e949fd71e5c59fb62387d8ad6a358        35628 main/binary-aarch64/Packages.xz
 SHA1:
- d675a39e65f60c4a8ac34be0db55abddeb95128c       190628 Contents-aarch64.gz
- 174b835646daf5d9fb81b3a44aa00e19106a34e6       103822 main/binary-aarch64/Packages
- e03cd61ade3e830f8ad799c8089d93a41b9b6d62        35622 main/binary-aarch64/Packages.gz
- 7a4180d9b35316b95520dc6a0351db002eac8bf5        31152 main/binary-aarch64/Packages.xz
+ 4a5a53dc0e22169ac410c63acfd4a5b2017cffb7       200873 Contents-aarch64.gz
+ dc09ab513b52b9f096dc9d847eb457069a04ae57       119800 main/binary-aarch64/Packages
+ 0a1ae3f009020ccff372001372c85ba6664e779f        41073 main/binary-aarch64/Packages.gz
+ 06986503cc1d593cd2f017a69993c422a3faaca4        35628 main/binary-aarch64/Packages.xz
 SHA256:
- 0a4adc96d6d85319d3b1828642300446bb466df802da5346e6d8c5ff7faac019       190628 Contents-aarch64.gz
- f33aa54f192d8c05584aa9c7a1dfdf494402eed6720b1986a37dc4c5b8e0dcc1       103822 main/binary-aarch64/Packages
- 07c7bd535b23189a6d3b2e67e8b446ae8258c39b750c0829e2870da90d3817f6        35622 main/binary-aarch64/Packages.gz
- 7317914534723d6710d9704b68f13a4434c30fb095127b10acb281baf95bfce4        31152 main/binary-aarch64/Packages.xz
+ 29f0f6141d6d6c68081831999085d86be1adebbcbde3971a25f8ebba4609edcb       200873 Contents-aarch64.gz
+ d03af60476eab05e46b305f860cd979b4aa85a0282b6db480eb5c0399bce9026       119800 main/binary-aarch64/Packages
+ 5a6031aecec9f6bc211fcdca941d98c8da9537b05edf3231d0ad58bd01cd5ee0        41073 main/binary-aarch64/Packages.gz
+ 85d525b7af2fe41279b1cab8ae1f9899f072c7d3a37e6190ebc19b45f1aab2df        35628 main/binary-aarch64/Packages.xz

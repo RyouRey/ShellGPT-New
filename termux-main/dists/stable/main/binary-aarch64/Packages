@@ -55,6 +55,62 @@ MD5sum: 518025a6c4cbcf72ea61dcac021613c9
 SHA1: e7df627a8e672d9c3bc7502e7595f4e3ed491bde
 SHA256: dd1830b90a7f41963d938b801c4c900d2305bc9057ccb7cdba25b888b3b543dc
 
+Package: alsa-lib
+Architecture: aarch64
+Installed-Size: 2296
+Maintainer: @termux
+Version: 1.2.16.1
+Homepage: https://www.alsa-project.org
+Depends: libandroid-sysv-semaphore, libandroid-shmem
+Description: The Advanced Linux Sound Architecture (ALSA) - library
+Filename: pool/main/a/alsa-lib/alsa-lib_1.2.16.1_aarch64.deb
+Size: 451204
+MD5sum: d29ed92572078ce9bb8c3d66c08b7c98
+SHA1: d0958e7ce861a3aa5367f00e65299c96f0592569
+SHA256: 038c8aa0cc9e497fcc3b9a5d8a4f6a08930c19ba1e86b0775334725891b4575b
+
+Package: alsa-plugins
+Architecture: aarch64
+Installed-Size: 268
+Maintainer: @termux
+Version: 1.2.12-1
+Homepage: https://www.alsa-project.org
+Depends: libandroid-sysv-semaphore, libandroid-shmem, alsa-lib, pulseaudio
+Description: The Advanced Linux Sound Architecture (ALSA) - plugins
+Filename: pool/main/a/alsa-plugins/alsa-plugins_1.2.12-1_aarch64.deb
+Size: 25476
+MD5sum: d9e8314dbb4cb66a80ffec194ca9bd55
+SHA1: 8ceadee80769204747b7fdf193c3ac397ee1a4b2
+SHA256: 7fbf1a891adc83b662eb2d270f2d3c2a72fabf7880dea833495093db7e6f0bed
+
+Package: apksigner
+Architecture: all
+Installed-Size: 1204
+Maintainer: @termux
+Version: 37.0.0
+Homepage: https://developer.android.com/studio/command-line/apksigner
+Depends: openjdk-21
+Description: APK signing tool from Android SDK
+Filename: pool/main/a/apksigner/apksigner_37.0.0_all.deb
+Size: 1069776
+MD5sum: 2635e6c8e9b819ab9e9e44cfd44c7cc4
+SHA1: ffb692a28a5c2f06bdd805b295c3d6aa378098e5
+SHA256: f43a90648cab638a497eb04c43c2c98b28c441afb3237fa70219982c85e65b28
+
+Package: apktool
+Architecture: all
+Installed-Size: 6048
+Maintainer: xingguangcuican6666
+Version: 3.0.3-1
+Homepage: https://apktool.org/
+Depends: openjdk-21, aapt2
+Description: A tool for reverse engineering Android apps (decoding, rebuilding, and smali debugging).
+Filename: pool/main/a/apktool/apktool_3.0.3-1_all.deb
+Size: 5900144
+MD5sum: 61dda69754346ec4799fccd5ddd88a7b
+SHA1: 241aadf1cc3722138f66df6c3050ebd6a1a35752
+SHA256: 6b928e6a67a6e3b5dce160d0bb954b93d7248df2d6b770e02534c7e6f5eb4950
+
 Package: apr
 Architecture: aarch64
 Installed-Size: 1268
@@ -342,6 +398,20 @@ MD5sum: 1b6c5576757f38438aaebba55dee6af2
 SHA1: 59d487bb98ccc4ec5641b70cd81ab1a3507dcfe0
 SHA256: 74db6a27ef29bca0abc979eadfa088b9474e20affe0d7df64bd2a5b90ee34b46
 
+Package: d8
+Architecture: all
+Installed-Size: 20100
+Maintainer: @termux
+Version: 37.0.0
+Homepage: https://developer.android.com/studio/command-line/d8
+Depends: openjdk-21
+Description: DEX bytecode compiler from Android SDK
+Filename: pool/main/d/d8/d8_37.0.0_all.deb
+Size: 14750788
+MD5sum: 3ed4df00e91db1dbc8bbafa1bb99aec8
+SHA1: 8cb21cad992de5f1f0e04230da962b791a187ffe
+SHA256: 1df16ce5c6e7c14068d7a1e8ed087b522fca847c8fa6743f755b4b51c6cd5999
+
 Package: dash
 Architecture: aarch64
 Installed-Size: 192
@@ -356,6 +426,22 @@ MD5sum: 4d245261fa15e22fa115b80b03cf7162
 SHA1: 93b7e75461faf489dfc3557cd1367a318a199898
 SHA256: 87f596e1d22d88380c1607c6916f34e2c73ceb55ae178714902e37bbae055453
 
+Package: dbus
+Architecture: aarch64
+Installed-Size: 1740
+Maintainer: @termux
+Version: 1.16.4
+Homepage: https://dbus.freedesktop.org
+Breaks: dbus-dev
+Depends: libexpat, libx11
+Replaces: dbus-dev
+Description: Freedesktop.org message bus system
+Filename: pool/main/d/dbus/dbus_1.16.4_aarch64.deb
+Size: 428188
+MD5sum: 0ff2d168c4112d7b36d3f6398a412e31
+SHA1: 79441fcc8fcaa711eb3ebfe7d7397f86ccfa8a0d
+SHA256: d665c4c9235dcdfb01f0c365f863c90035c763ac3a9bc8cb80e484e1be8b07cd
+
 Package: debianutils
 Architecture: aarch64
 Installed-Size: 116
@@ -368,6 +454,20 @@ Size: 17288
 MD5sum: bdb6e36e2c868e05836df7b96bc20a76
 SHA1: 74501a84579bd793a7b124f839aa013468026909
 SHA256: ac57223c704661ce9a2a18ecca9a8789052263f436a05133c5051fa5ee513da0
+
+Package: dex2jar
+Architecture: all
+Installed-Size: 20324
+Maintainer: @termux
+Version: 2.4-1
+Homepage: https://github.com/pxb1988/dex2jar
+Depends: openjdk-21
+Description: Tools to work with android .dex and java .class files
+Filename: pool/main/d/dex2jar/dex2jar_2.4-1_all.deb
+Size: 18736708
+MD5sum: dc8616addbd1c3058f8be5099c834d2e
+SHA1: 5a4807f3035d5ce908b962ff9aa7566dfc7381fc
+SHA256: 6ac8136b57e6a7dfb2b39ff211d9eb75f0a32fcaf306479df00024428a8feb7f
 
 Package: dialog
 Architecture: aarch64
@@ -625,6 +725,21 @@ MD5sum: 6777727573b97c64264537a7f1c7cbd9
 SHA1: d245437eb2d530a180eb6c7504111920cc48b124
 SHA256: b32f54699858a8ac698991e8501d32d596d1ee574430d19ace46d1543af2fa93
 
+Package: giflib
+Architecture: aarch64
+Installed-Size: 252
+Maintainer: @termux
+Version: 6.1.3
+Homepage: https://giflib.sourceforge.net/
+Breaks: giflib-dev
+Replaces: giflib-dev
+Description: A library for reading and writing gif images
+Filename: pool/main/g/giflib/giflib_6.1.3_aarch64.deb
+Size: 43860
+MD5sum: c72b22c9864f38571be2b0cd51f84a08
+SHA1: 8836017e368712213c97a1ab14a33c5eef760bec
+SHA256: baa64a785cdc6f8e302f842a10e387761d76f04cb7b63b54660f32ad429d15e5
+
 Package: git
 Architecture: aarch64
 Installed-Size: 25088
@@ -874,6 +989,34 @@ MD5sum: f095daaaa077117e83125b2f3b066722
 SHA1: 0cb7ca4da373fe8d79d111c29cb57262dd67a552
 SHA256: 5777fbdf1c85938035be9e8332102e5e97d83d97fe8b84992ef26f6d4d0bd4a4
 
+Package: jadx
+Architecture: all
+Installed-Size: 78948
+Maintainer: @termux
+Version: 1.5.7
+Homepage: https://github.com/skylot/jadx
+Depends: openjdk-21
+Description: Dex to Java decompiler
+Filename: pool/main/j/jadx/jadx_1.5.7_all.deb
+Size: 74300536
+MD5sum: 622b952ad0d542394ac1babe2e445838
+SHA1: 147c93e1f5efb7effac9e10ebd01ebb8719a4c19
+SHA256: 6920eef89efd918dfeeb162082986a3a37ddd4a758b249e0afb45dc052d2aea4
+
+Package: jadx-x
+Architecture: all
+Installed-Size: 40
+Maintainer: @termux
+Version: 1.5.7
+Homepage: https://github.com/skylot/jadx
+Depends: openjdk-21-x, jadx (= 1.5.7)
+Description: Dex to Java decompiler GUI
+Filename: pool/main/j/jadx-x/jadx-x_1.5.7_all.deb
+Size: 4716
+MD5sum: 0897ce194e2182e5b907eddb8e22b5ef
+SHA1: 64df1a86ea9b1dfc93e8567e184e2b80a623a97b
+SHA256: 2b9b707de41ed87024f0128ec50c1b79ef0ed76994cb801a208c580bdb31a2f0
+
 Package: json-c
 Architecture: aarch64
 Installed-Size: 296
@@ -1020,6 +1163,21 @@ MD5sum: 09b0582d20a71db33eccf4ca22b4f107
 SHA1: cd2fd6af20e6e811566ed55159d7bd7c1bc47b4b
 SHA256: 270887516ecbaa057d4707050388ba7680200b97f67940e439d356b7d9299d3e
 
+Package: libandroid-stub
+Architecture: aarch64
+Installed-Size: 172
+Maintainer: @termux
+Version: 30-3
+Homepage: https://android.googlesource.com/platform/frameworks/base/+/main/native/android
+Conflicts: libandroid
+Replaces: libandroid
+Description: Stub libandroid.so for non-Android certified environment
+Filename: pool/main/liba/libandroid-stub/libandroid-stub_30-3_aarch64.deb
+Size: 27408
+MD5sum: 4d3dc4f043277a6ba70e3c624275fad4
+SHA1: 94edf2e1052fdb3fe53e83aaafa8459ffc65bf7f
+SHA256: 6ce98edfe041f972e79b7a2ceeccc0637a9bc425708a6e842c9c846ca326cfdf
+
 Package: libandroid-support
 Architecture: aarch64
 Installed-Size: 76
@@ -1033,6 +1191,19 @@ Size: 10996
 MD5sum: 691f500be2291fffdb1866a34a442ac1
 SHA1: 01bcc491fc48a14e18a31ba62c250544c1842a06
 SHA256: 31ca5dfaaedc7465a444fd93a7eb1b72d0eafeed0cdaf15900f59ecfe8b05a13
+
+Package: libandroid-sysv-semaphore
+Architecture: aarch64
+Installed-Size: 64
+Maintainer: @termux
+Version: 0.1-1
+Homepage: https://android.googlesource.com/platform/bionic/+/refs/heads/master/libc/bionic/sys_sem.cpp
+Description: A shared library providing System V semaphores
+Filename: pool/main/liba/libandroid-sysv-semaphore/libandroid-sysv-semaphore_0.1-1_aarch64.deb
+Size: 3660
+MD5sum: d44a87ccbf72fa87c0d271ee5564d1f2
+SHA1: e9f34d70807a2d59bdc97ea10e595fef8cf62323
+SHA256: d280c607cc9998fbbb4f92aeb792a1d4b5aeb10e4c4944d7d6e388724df11d7b
 
 Package: libandroid-utimes
 Architecture: aarch64
@@ -1348,6 +1519,22 @@ MD5sum: aa2ca68d84f80e02043e68ee82c0da35
 SHA1: 265677e20cbb288c1b9aa618c714c4c4837f3616
 SHA256: c855079db47b5de6edc8374683d977a2d41b85b6f53e563e464750c50c937b16
 
+Package: libflac
+Architecture: aarch64
+Installed-Size: 1044
+Maintainer: @termux
+Version: 1.5.0-1
+Homepage: https://xiph.org/flac/
+Breaks: libflac-dev
+Depends: libc++, libogg
+Replaces: libflac-dev
+Description: FLAC (Free Lossless Audio Codec) library
+Filename: pool/main/libf/libflac/libflac_1.5.0-1_aarch64.deb
+Size: 203252
+MD5sum: 2d640b65c64ea3390b125867d2c52b7f
+SHA1: 0a3de0bbb51c0bcb3e9d8ffc8fc7db62654b386e
+SHA256: 641443f6a256c11e5172092924a79971b86ab59c973616e45c54d64231b9fac3
+
 Package: libgc
 Architecture: aarch64
 Installed-Size: 880
@@ -1473,6 +1660,21 @@ MD5sum: 469ae3298e3a24f4519e15bd76975d16
 SHA1: 9d00041dc98bbf9dad02c5a86db1fabbe28856f2
 SHA256: 13ec5d51de088eb3c8850b7fc3d449e332d24311963ab2da4cc7a7135fbcf9fa
 
+Package: libjpeg-turbo
+Architecture: aarch64
+Installed-Size: 2304
+Maintainer: @termux
+Version: 3.2.1
+Homepage: https://libjpeg-turbo.virtualgl.org
+Breaks: libjpeg-turbo-dev
+Replaces: libjpeg-turbo-dev
+Description: Library for reading and writing JPEG image files
+Filename: pool/main/libj/libjpeg-turbo/libjpeg-turbo_3.2.1_aarch64.deb
+Size: 456196
+MD5sum: 59a4fdc07ddccdb256aae17571fd55f7
+SHA1: 3faf967dbd7c205a2fd1b5a620a84b9f3abf325b
+SHA256: 129f02607afde7e0f7b65ea6bbb7787b07fe6a8107fd5c32d8abb26c3a403fad
+
 Package: libllvm
 Architecture: aarch64
 Installed-Size: 170304
@@ -1489,6 +1691,21 @@ Size: 30879888
 MD5sum: eb98cb89c914d1c7104a75abf156d3f2
 SHA1: b648df6246be9bf8c55470bc462eb645511bb80c
 SHA256: 191a772205a39cc4ef055bae4cd06124889a5e47b5fab1060ec68e5cbf83f4d1
+
+Package: libltdl
+Architecture: aarch64
+Installed-Size: 96
+Maintainer: @termux
+Version: 2.6.2
+Homepage: https://www.gnu.org/software/libtool/
+Breaks: libtool (<< 2.4.7-2)
+Replaces: libtool (<< 2.4.7-2)
+Description: Library for dlopening libraries
+Filename: pool/main/libl/libltdl/libltdl_2.6.2_aarch64.deb
+Size: 18076
+MD5sum: c65e5630f6d34a7587ae743e99bc2cca
+SHA1: f460c050ff9af6f0da4fd71cfbabe435445c8488
+SHA256: b0f2a12eb06b6ba7ec3bfcc3c012e5d25346965b701dbcc8dd56f11984561666
 
 Package: liblz4
 Architecture: aarch64
@@ -1581,6 +1798,22 @@ MD5sum: 7879b6bea67fa6ae3b7b2f31599d7b1a
 SHA1: 0b5df8ea137e851d86434338ec8336dd90ef9510
 SHA256: 7fb4c26908251850d3e38ba6ea254f4e9bf8cf028e4fc75911322715169cf093
 
+Package: libmp3lame
+Architecture: aarch64
+Installed-Size: 304
+Maintainer: @termux
+Version: 4.0-1
+Homepage: https://lame.sourceforge.io/
+Breaks: libmp3lame-dev
+Depends: libiconv, libmpg123
+Replaces: libmp3lame-dev
+Description: High quality MPEG Audio Layer III (MP3) encoder
+Filename: pool/main/libm/libmp3lame/libmp3lame_4.0-1_aarch64.deb
+Size: 98668
+MD5sum: 95236edd534849e4f1bbbd77514f4ad8
+SHA1: 5b69617077c9991183738c49bb232b5505224f02
+SHA256: a5796ccdc2b36a9f250753068679e5b394c027073f495fd37819b3a40445f13c
+
 Package: libmpfr
 Architecture: aarch64
 Installed-Size: 1004
@@ -1596,6 +1829,21 @@ Size: 273352
 MD5sum: a19f345eb3d6df811683492350431175
 SHA1: c2931c9f3848a3f2fbbb0951199049d0d3157ca1
 SHA256: aaee9d018b5d26c5671db7d26ab5190a039a6e80ea6bed86d693609e3ba06c40
+
+Package: libmpg123
+Architecture: aarch64
+Installed-Size: 616
+Maintainer: @termux
+Version: 1.33.7
+Homepage: https://mpg123.org/
+Breaks: mpg123 (<< 1.33.1-1)
+Replaces: mpg123 (<< 1.33.1-1)
+Description: Fast console MPEG Audio Player and decoder library
+Filename: pool/main/libm/libmpg123/libmpg123_1.33.7_aarch64.deb
+Size: 174664
+MD5sum: 04fd176334f7af0b1a39540b944044a5
+SHA1: cab8cc36d9eb0147c74d22d0822cdefb0d7e3d44
+SHA256: 87987bf7748bc33be1ab6c3e7a132929adeafdafc9038dac6e995ced9672a3b1
 
 Package: libnettle
 Architecture: aarch64
@@ -1671,6 +1919,36 @@ MD5sum: f168c5c04341752a6e90a7cc76c83f36
 SHA1: ba4904ab6b92677f23fbf089a72473c64655015c
 SHA256: 32df58cfc29ff672a2eea7c62898efe5b2e896ac01a643770e5064c83ad2b680
 
+Package: libogg
+Architecture: aarch64
+Installed-Size: 684
+Maintainer: @termux
+Version: 1.3.6-1
+Homepage: https://xiph.org/ogg/
+Breaks: libogg-dev
+Replaces: libogg-dev
+Description: Library for working with the Ogg multimedia container format
+Filename: pool/main/libo/libogg/libogg_1.3.6-1_aarch64.deb
+Size: 188744
+MD5sum: 3c95f97a701d97206bc2a00be69d6557
+SHA1: 113a6c8a974973f647715566719f337a46b0ce9d
+SHA256: a2bd73ffc3884578b24836dac269760d7d08f20855e33690e98d6b9880ce75cd
+
+Package: libopus
+Architecture: aarch64
+Installed-Size: 568
+Maintainer: @termux
+Version: 1.6.1
+Homepage: https://www.opus-codec.org/
+Breaks: libopus-dev
+Replaces: libopus-dev
+Description: Reference implementation of the Opus codec
+Filename: pool/main/libo/libopus/libopus_1.6.1_aarch64.deb
+Size: 191640
+MD5sum: b9564a1a6277ce4f0e25a17ec8751611
+SHA1: a88dd1e9033f2d14fda2a386f61a91379e369b16
+SHA256: 2a8e66caad3c49fb0171058396a5bc51ae0e3b43cced939cad2b25d05e699d74
+
 Package: libpixman
 Architecture: aarch64
 Installed-Size: 672
@@ -1744,10 +2022,41 @@ Breaks: util-linux (<< 2.38.1-1)
 Replaces: util-linux (<< 2.38.1-1)
 Description: Library for smart adaptive formatting of tabular data
 Filename: pool/main/libs/libsmartcols/libsmartcols_2.42.4_aarch64.deb
-Size: 103860
-MD5sum: d2983371a30cc9282dcc186fcd911ddd
-SHA1: 38e28d10f8ec344d78877ce6142d2548391a777c
-SHA256: 3ab0493f9958bf4c0add37726b43161566036e9bee898ee93c2029d22abf0ed6
+Size: 103828
+MD5sum: df8ba1ecff008ef33518709aff9e6307
+SHA1: 3c2070044d3e242ea5e34c609ca55478fb7ac5fc
+SHA256: df031ec86c09511aa3d72a1cabbd51b4a795c82dfeaae135fe8ea78c19d4f47c
+
+Package: libsndfile
+Architecture: aarch64
+Installed-Size: 744
+Maintainer: @termux
+Version: 1.2.2-3
+Homepage: http://www.mega-nerd.com/libsndfile
+Breaks: libsndfile-dev
+Depends: libflac, libmp3lame, libmpg123, libogg, libopus, libvorbis
+Replaces: libsndfile-dev
+Description: Library for reading/writing audio files
+Filename: pool/main/libs/libsndfile/libsndfile_1.2.2-3_aarch64.deb
+Size: 222828
+MD5sum: f4cc7cfe1180188b7699bb2e39bdc822
+SHA1: 763e9f29c7114a29171b4b032564da8583536e4f
+SHA256: e3dfcf6e05cb26be971fc47170cd57e750c07b35bd199fdcc31e4c698b55e761
+
+Package: libsoxr
+Architecture: aarch64
+Installed-Size: 1108
+Maintainer: @termux
+Version: 0.1.3-8
+Homepage: https://sourceforge.net/projects/soxr/
+Breaks: libsoxr-dev
+Replaces: libsoxr-dev
+Description: High quality, one-dimensional sample-rate conversion library
+Filename: pool/main/libs/libsoxr/libsoxr_0.1.3-8_aarch64.deb
+Size: 289388
+MD5sum: 89a0b9f05bbbe38c11642f4806d7a81c
+SHA1: acfff01cdebe864f9dfc34eb2110a8c589a6cfc2
+SHA256: a9a7ed5b0380a1ce97cdb677eeaf9e2bfc34f1c5fe77a4837d4ede21eee165f0
 
 Package: libsqlite
 Architecture: aarch64
@@ -1892,10 +2201,10 @@ Breaks: libuuid-dev
 Replaces: libuuid-dev
 Description: Library for handling universally unique identifiers
 Filename: pool/main/libu/libuuid/libuuid_2.42.4_aarch64.deb
-Size: 15480
-MD5sum: 3cc80751017899f3186fe3d6e88f6d43
-SHA1: 8461596836010319370d90dc61b167f9874818a1
-SHA256: b388cc010417d812464cfba0b80403802af1abf207ab2c85d3a3ede4f55656ed
+Size: 15460
+MD5sum: 55b2f8179c1a35365568df077fafb167
+SHA1: 9a2645eb842bf0ca88b74a22a67b5b6fbcbed12a
+SHA256: 6108879b2cb20bff87c95f05bcc2f157d1aebfe262a717692174086f3305aae0
 
 Package: libuv
 Architecture: aarch64
@@ -1912,6 +2221,36 @@ Size: 83932
 MD5sum: 53894250b49640a867c868da79e1aeb8
 SHA1: 41bc9c597e300647766e1c6c2e4b664c743faf30
 SHA256: 3180def1695007bef16b13d6a42fedc371f37bf32c0013d22fbd3934db84d297
+
+Package: libvorbis
+Architecture: aarch64
+Installed-Size: 1772
+Maintainer: @termux
+Version: 1.3.7-4
+Homepage: https://xiph.org/vorbis/
+Breaks: libvorbis-dev
+Depends: libogg
+Replaces: libvorbis-dev
+Description: Library for using the Ogg Vorbis compressed audio format
+Filename: pool/main/libv/libvorbis/libvorbis_1.3.7-4_aarch64.deb
+Size: 262604
+MD5sum: 606d1c7a461e776b439fd35ac7b60025
+SHA1: b491e04c9468bb8871877983bfa26af651041554
+SHA256: 8a508721279022f1513c96d18aa96608bfa5c87f7c1aa3fbbfd11f0abcd0f97f
+
+Package: libwebrtc-audio-processing
+Architecture: aarch64
+Installed-Size: 1264
+Maintainer: @termux
+Version: 2.1
+Homepage: https://www.freedesktop.org/software/pulseaudio/webrtc-audio-processing/
+Depends: libc++, abseil-cpp
+Description: A library containing the AudioProcessing module from the WebRTC project
+Filename: pool/main/libw/libwebrtc-audio-processing/libwebrtc-audio-processing_2.1_aarch64.deb
+Size: 325904
+MD5sum: d5dffab0d2a6036f5ef7a23368cc1765
+SHA1: 2e94af921419dec8e1140a585c07c19952818c17
+SHA256: e550ba7ac85705e16e57d20b12df0bdbbcb160f737066f93aaa2e7667f55e59c
 
 Package: libx11
 Architecture: aarch64
@@ -1997,6 +2336,20 @@ MD5sum: 56b9ddcca8b37d6e053c750ca759970c
 SHA1: 4e5f721e2e0027e878a07d7c16c2608dd8eff313
 SHA256: d687d30db5f758f0937137adef3f5e9379174774d472e6be71b23a8b198e15dc
 
+Package: libxi
+Architecture: aarch64
+Installed-Size: 788
+Maintainer: @termux
+Version: 1.8.4
+Homepage: https://xorg.freedesktop.org/
+Depends: libx11, libxext
+Description: X11 Input extension library
+Filename: pool/main/libx/libxi/libxi_1.8.4_aarch64.deb
+Size: 141784
+MD5sum: 3f7a9fb4d20bd5b3f6a9b56e9550a825
+SHA1: fec8286e9e7cccab0ef92dae654e13d108a63714
+SHA256: 67f2d9481ae2b54f83d893902e04a7d38ef7ecf4676cbb512973b7fa28e39ea3
+
 Package: libxml2
 Architecture: aarch64
 Installed-Size: 1648
@@ -2041,6 +2394,20 @@ MD5sum: 976e2ee0b45249769610fe9660c79f09
 SHA1: c0d1f27f7cf717cd97c5f2520c2c41f2f56faf1c
 SHA256: 98569caf997d4d49ad27c6c85f71ede9e393c8d9344586dd8479bacf82059fd7
 
+Package: libxtst
+Architecture: aarch64
+Installed-Size: 232
+Maintainer: @termux
+Version: 1.2.6
+Homepage: https://xorg.freedesktop.org/
+Depends: libx11, libxext, libxi
+Description: Xlib-based library for XTEST & RECORD extensions
+Filename: pool/main/libx/libxtst/libxtst_1.2.6_aarch64.deb
+Size: 25744
+MD5sum: c4648da336ef43c8e44ca5a30ab28fbc
+SHA1: 6b3ae92f22c92213de565da6039a1e4636aaa26f
+SHA256: c8ace2c5b3f9284ca357ff0de2aa2b5da4e573002304b4dae4977a6f6da5428c
+
 Package: libzip
 Architecture: aarch64
 Installed-Size: 944
@@ -2072,6 +2439,21 @@ Size: 118896
 MD5sum: 97cba7e07825ff48a7f477de3291073d
 SHA1: 622c8984280c2e815e69fca8f08556ebfd36f696
 SHA256: c5e41b9474f5dcb0607c789e84e8ba4d4a867526bf6164a6f1e4b3fea5174053
+
+Package: littlecms
+Architecture: aarch64
+Installed-Size: 544
+Maintainer: @termux
+Version: 2.20
+Homepage: http://www.littlecms.com/
+Breaks: littlecms-dev
+Replaces: littlecms-dev
+Description: Color management library
+Filename: pool/main/l/littlecms/littlecms_2.20_aarch64.deb
+Size: 144476
+MD5sum: 8f7845aa43a2c633692481be9fa824f8
+SHA1: 2fda391dc9083ca3ec8475b5f482c57f7c08273c
+SHA256: f1c68e81e5694ed873d69d1e640e2d14c1ec90e246e920cb3cbba898b2810f64
 
 Package: lld
 Architecture: aarch64
@@ -2311,6 +2693,63 @@ MD5sum: b87d8b83023fbed67466cfabe438478b
 SHA1: 75218f67976baa0c6f72e4d1ecbf8425d14a4a48
 SHA256: af682a23f538680cb7a31952dcf0ba439e0d368be4e6e79f4e75ea1f769b279b
 
+Package: openjdk-17
+Architecture: aarch64
+Installed-Size: 217896
+Maintainer: @termux
+Version: 17.0.21.1
+Homepage: https://openjdk.java.net
+Depends: ca-certificates-java, libandroid-shmem, libandroid-spawn, libiconv, libjpeg-turbo, zlib, littlecms, alsa-plugins
+Recommends: openjdk-17-x, resolv-conf
+Suggests: cups
+Description: Java development kit and runtime
+Filename: pool/main/o/openjdk-17/openjdk-17_17.0.21.1_aarch64.deb
+Size: 96301964
+MD5sum: bcc83e759a790c90efda9708c53c3c0b
+SHA1: ed67319b7774e367457fbc0526f5aaf27744625b
+SHA256: ff2602b2efd1ef913b9bb92ed98ec6c3bea5a8dbc89e7c769953a9cda7edadc1
+
+Package: openjdk-17-source
+Architecture: all
+Installed-Size: 50864
+Maintainer: @termux
+Version: 17.0.21.1
+Homepage: https://openjdk.java.net
+Description: Source files for openjdk-17
+Filename: pool/main/o/openjdk-17-source/openjdk-17-source_17.0.21.1_all.deb
+Size: 47185616
+MD5sum: d3f8edac9899bde3ce59bdffa6b906e6
+SHA1: 0a408678a291ef14d511572bef87dbd319da6e87
+SHA256: e921f3f2f33975c526b995dfa4516c434f111fdc81fef13bdd7e4a8c2fae9bc9
+
+Package: openjdk-17-x
+Architecture: aarch64
+Installed-Size: 14704
+Maintainer: @termux
+Version: 17.0.21.1
+Homepage: https://openjdk.java.net
+Depends: freetype, giflib, libandroid-shmem, libjpeg-turbo, libpng, libx11, libxext, libxi, libxrender, libxtst, openjdk-17 (= 17.0.21.1)
+Description: Portion of openjdk-17 requiring X11 functionality
+Filename: pool/main/o/openjdk-17-x/openjdk-17-x_17.0.21.1_aarch64.deb
+Size: 12561092
+MD5sum: a80e0d0e725fa29892a277940b239bdd
+SHA1: 2a17ece7940666a0762b9517b6b57d426e4096c4
+SHA256: e38839c491f51d946d22ea43cf2ba55ae7140f1048a155a9d77bd2ea594bb6d2
+
+Package: openjdk-21-x
+Architecture: aarch64
+Installed-Size: 14716
+Maintainer: @termux
+Version: 21.0.13.1
+Homepage: https://openjdk.java.net
+Depends: freetype, giflib, libandroid-shmem, libjpeg-turbo, libpng, libx11, libxext, libxi, libxrender, libxtst, openjdk-21 (= 21.0.13.1)
+Description: Portion of openjdk-21 requiring X11 functionality
+Filename: pool/main/o/openjdk-21-x/openjdk-21-x_21.0.13.1_aarch64.deb
+Size: 12572920
+MD5sum: 6d88cf2c0f012990d262be73db731714
+SHA1: bbb0fb6250eb365dc7be64ae38ec949bd7587c60
+SHA256: a7b1fd1f3de91922d5df1daabf8a951962c39068c5924dd041826f00ad2a3181
+
 Package: openssl
 Architecture: aarch64
 Installed-Size: 8532
@@ -2459,6 +2898,22 @@ Size: 93468
 MD5sum: 4e76883396b57f61c44b94651be0a29e
 SHA1: 437bdfbc24ac2c40c04754f54ee1e91234f7da18
 SHA256: 0886155bde8ea95dd9189b2139d9e63e9070848136cabdef18a0659f9f709d8b
+
+Package: pulseaudio
+Architecture: aarch64
+Installed-Size: 4024
+Maintainer: @termux
+Version: 17.0-5
+Homepage: https://www.freedesktop.org/wiki/Software/PulseAudio
+Breaks: libpulseaudio-dev, libpulseaudio
+Depends: dbus, libandroid-stub, libandroid-execinfo, libandroid-glob, libc++, libltdl, libsndfile, libsoxr, libwebrtc-audio-processing, speexdsp
+Replaces: libpulseaudio-dev, libpulseaudio
+Description: A featureful, general-purpose sound server
+Filename: pool/main/p/pulseaudio/pulseaudio_17.0-5_aarch64.deb
+Size: 847912
+MD5sum: bbd7aa939a57ff73a27e24475ef4d82b
+SHA1: 84dc3c5488c749a6d3d2b5caea4b48eb53b21105
+SHA256: 77f44ee95594a3409a70337b4afbc1009d623684deb2e4805acbd89c626b239b
 
 Package: python
 Architecture: aarch64
@@ -2615,6 +3070,21 @@ Size: 48044
 MD5sum: 8d22f51c3b713166e213b2bd828c981b
 SHA1: e21054911415e223950ee462de5f976a4bd70811
 SHA256: 1c10cffd684591dde5c5628c0739f56749e77d046afdfbdbc4c0e777952104d4
+
+Package: speexdsp
+Architecture: aarch64
+Installed-Size: 168
+Maintainer: @termux
+Version: 1.2.1-1
+Homepage: https://speex.org/
+Breaks: speexdsp-dev
+Replaces: speexdsp-dev
+Description: Speex audio processing library
+Filename: pool/main/s/speexdsp/speexdsp_1.2.1-1_aarch64.deb
+Size: 37412
+MD5sum: 4338969c86d0f266f782696f66d67701
+SHA1: a2d4a64e4161b655fa02b25af5316b584676f9d6
+SHA256: 76b254146707fb7e97fab5209f35d9512a98aa8f311339aa99c42212737be2b5
 
 Package: strace
 Architecture: aarch64
@@ -2920,10 +3390,10 @@ Essential: yes
 Replaces: util-linux-dev
 Description: Miscellaneous system utilities
 Filename: pool/main/u/util-linux/util-linux_2.42.4_aarch64.deb
-Size: 779532
-MD5sum: b531a49839fa42078cf7a5cf1ff12524
-SHA1: 61cb7d0e3092020bc70c5f84225de26015b37f7f
-SHA256: a359a5c54292f01c059e5fc8dea5a39ceb471de6024b6c45f888f5cfb75a0b27
+Size: 779328
+MD5sum: e36c91749b2bffa48e0f3757515819c5
+SHA1: 1631b9046b0a368803027a9b57befae9e8d5e427
+SHA256: 2ac9cc3891bb27c5ffd369dbb303ddd70e7981258fde514ed9615f4cb7f58f71
 
 Package: wget
 Architecture: aarch64
