@@ -10,4 +10,3 @@ audiofile	exit 1	2026-12-07
 awscli	exit 255	2026-12-07
 bdsup2sub	exit 1	2026-12-07
 biome2	exit 101	2026-12-07
-openjdk-21	terlalu besar (101 MB)	openjdk-21_21.0.13.1_aarch64.deb
