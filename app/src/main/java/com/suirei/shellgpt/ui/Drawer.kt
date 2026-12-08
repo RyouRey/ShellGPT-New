@@ -18,6 +18,9 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.EditNote
 import androidx.compose.material.icons.rounded.Extension
 import androidx.compose.material.icons.rounded.Folder
+import androidx.compose.material.icons.rounded.Groups
+import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Terminal
 import androidx.compose.material3.*
@@ -40,8 +43,16 @@ import java.util.Calendar
 
 /** Menu samping layar penuh. */
 @Composable
-fun Drawer(state: ChatState, vm: ChatViewModel, onClose: () -> Unit, onOpenPlugins: () -> Unit) {
-    val groups = remember(state.conversations) { groupByDate(state.conversations.filter { it.messages.isNotEmpty() }) }
+fun Drawer(
+    state: ChatState,
+    vm: ChatViewModel,
+    onClose: () -> Unit,
+    onOpenPlugins: () -> Unit,
+    onOpenSettings: () -> Unit
+) {
+    // Riwayat hanya berisi obrolan solo; obrolan grup dibuka lewat tombolnya sendiri.
+    val groups = remember(state.conversations) { groupByDate(state.history) }
+    var deleting by remember { mutableStateOf<Conversation?>(null) }
 
     Box(Modifier.fillMaxSize().background(Bg).safeDrawingPadding()) {
         LazyColumn(
@@ -57,6 +68,7 @@ fun Drawer(state: ChatState, vm: ChatViewModel, onClose: () -> Unit, onOpenPlugi
                 NavRow(Icons.Rounded.Folder, "Proyek") {}
                 NavRow(Icons.Rounded.Terminal, "Terminal") {}
                 NavRow(Icons.Rounded.Extension, "Plugin", onClick = onOpenPlugins)
+                NavRow(Icons.Rounded.Settings, "Pengaturan", onClick = onOpenSettings)
                 HorizontalDivider(Modifier.padding(vertical = Space.md), color = Line)
             }
             if (groups.isEmpty()) {
@@ -71,7 +83,10 @@ fun Drawer(state: ChatState, vm: ChatViewModel, onClose: () -> Unit, onOpenPlugi
             groups.forEach { (label, chats) ->
                 item(key = "h-$label") { SectionLabel(label) }
                 items(chats, key = { it.id }) { c ->
-                    ChatRow(c, selected = c.id == state.currentId, enabled = !state.busy) {
+                    ChatRow(
+                        c, selected = c.id == state.currentId, enabled = !state.busy,
+                        onDelete = { deleting = c }
+                    ) {
                         vm.openChat(c.id); onClose()
                     }
                 }
@@ -83,10 +98,34 @@ fun Drawer(state: ChatState, vm: ChatViewModel, onClose: () -> Unit, onOpenPlugi
             Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(112.dp)
                 .background(Brush.verticalGradient(listOf(Color.Transparent, Bg, Bg)))
         )
-        PillButton(
-            "Obrolan baru", { vm.newChat(); onClose() }, icon = Icons.Rounded.EditNote,
-            enabled = !state.busy,
-            modifier = Modifier.align(Alignment.BottomStart).padding(Space.lg).shadow(8.dp, CircleShape)
+        Row(
+            Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(Space.lg),
+            horizontalArrangement = Arrangement.spacedBy(Space.sm)
+        ) {
+            PillButton(
+                "Obrolan baru", { vm.newChat(); onClose() }, icon = Icons.Rounded.EditNote,
+                enabled = !state.busy,
+                modifier = Modifier.weight(1f).shadow(8.dp, CircleShape), horizontalPadding = Space.lg
+            )
+            PillButton(
+                "Obrolan grup", { vm.openGroup(); onClose() }, icon = Icons.Rounded.Groups,
+                tone = if (state.currentId == GROUP_ID) Tone.Primary else Tone.Neutral,
+                enabled = !state.busy && state.connected,
+                modifier = Modifier.weight(1f).shadow(8.dp, CircleShape), horizontalPadding = Space.lg
+            )
+        }
+    }
+
+    deleting?.let { c ->
+        AlertDialog(
+            onDismissRequest = { deleting = null },
+            title = { Text("Hapus obrolan?") },
+            text = { Text("\"${c.title.ifBlank { "Obrolan" }}\" dihapus dari riwayat dan tidak bisa dikembalikan.") },
+            confirmButton = {
+                TextButton(onClick = { vm.deleteChat(c.id); deleting = null }) { Text("Hapus", color = Danger) }
+            },
+            dismissButton = { TextButton(onClick = { deleting = null }) { Text("Batal", color = TextMain) } },
+            containerColor = Field
         )
     }
 }
@@ -124,17 +163,26 @@ private fun NavRow(icon: ImageVector, label: String, onClick: () -> Unit) {
 }
 
 @Composable
-private fun ChatRow(c: Conversation, selected: Boolean, enabled: Boolean, onClick: () -> Unit) {
-    Text(
-        c.title.ifBlank { "Obrolan" },
-        style = MaterialTheme.typography.bodyMedium,
-        color = if (selected) TextMain else TextMain.copy(alpha = 0.82f),
-        maxLines = 1, overflow = TextOverflow.Ellipsis,
-        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(Radius.sm))
+private fun ChatRow(c: Conversation, selected: Boolean, enabled: Boolean, onDelete: () -> Unit, onClick: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(Radius.sm))
             .background(if (selected) Field else Color.Transparent)
             .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
-            .padding(horizontal = Space.md, vertical = Space.md)
-    )
+            .padding(start = Space.md),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            c.title.ifBlank { "Obrolan" },
+            style = MaterialTheme.typography.bodyMedium,
+            color = if (selected) TextMain else TextMain.copy(alpha = 0.82f),
+            maxLines = 1, overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f).padding(vertical = Space.md)
+        )
+        // Hapus dari riwayat (dengan konfirmasi).
+        IconButton(onClick = onDelete, enabled = enabled) {
+            Icon(Icons.Rounded.DeleteOutline, "Hapus obrolan", tint = Muted, modifier = Modifier.size(Size.iconSmall))
+        }
+    }
 }
 
 /** Mengelompokkan obrolan: Hari ini, Kemarin, 7 hari terakhir, Lebih lama. */
@@ -343,7 +391,7 @@ private fun GroqSheet(state: ChatState, vm: ChatViewModel, onDismiss: () -> Unit
         Column(Modifier.padding(horizontal = Space.xl)) {
             Text("Groq", style = MaterialTheme.typography.titleMedium, color = TextMain)
             Text(
-                "Dipakai di mode Ngobrol bertiga. Pakai API key gratis dari console.groq.com/keys. " +
+                "Dipakai di obrolan grup. Pakai API key gratis dari console.groq.com/keys. " +
                     "Tier gratis dibatasi per menit dan per hari; jangan kirim data sensitif.",
                 style = MaterialTheme.typography.bodySmall, color = Muted, modifier = Modifier.padding(top = Space.xs)
             )

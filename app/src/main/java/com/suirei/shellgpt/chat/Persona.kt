@@ -84,6 +84,14 @@ How to talk:
 - Do not keep the chat going for its own sake: once a small exchange has run its course, let it end.
 - In the history, others' messages look like "Name (ke X): text"."""
 
+    /** Identitas ChatGPT di obrolan grup: tanpa terminal, plugin, atau tool; hanya ngobrol. */
+    fun chatgptGroup(user: String): String = """
+You are ChatGPT, an AI running on an OpenAI model inside the ShellGPT app on $user's Android phone.
+In this group chat you have no terminal, no plugins and no tools: it is just chatting between friends. If someone
+asks you to run or check something, say casually that this is the group chat and $user can ask you in a solo chat.
+
+""".trimStart() + groupChat("ChatGPT", "Groq", user)
+
     /** Identitas Groq di ShellGPT. */
     fun groq(user: String): String = """
 You are Groq, an AI running on an open model served by Groq, inside the ShellGPT app on $user's Android phone.

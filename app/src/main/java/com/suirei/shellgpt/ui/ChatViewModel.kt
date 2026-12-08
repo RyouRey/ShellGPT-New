@@ -52,12 +52,26 @@ data class ChatState(
     val busy: Boolean = false,
     val status: String = "Belum terhubung",
     val plugins: List<InstalledPlugin> = emptyList(),
-    val mode: ChatMode = ChatMode.SOLO,
-    val groq: GroqState = GroqState()
+    val groq: GroqState = GroqState(),
+    /** Kapan obrolan grup yang sekarang dimulai (0 = belum ada). Obrolan grup direset setelah 7 hari. */
+    val groupStarted: Long = 0
 ) {
     val messages: List<Message>
         get() = conversations.firstOrNull { it.id == currentId }?.messages.orEmpty()
+
+    /** Obrolan grup punya id tetap; obrolan lain adalah obrolan solo dengan ChatGPT. */
+    val mode: ChatMode get() = if (currentId == GROUP_ID) ChatMode.GROUP else ChatMode.SOLO
+
+    /** Riwayat: hanya obrolan solo. */
+    val history: List<Conversation>
+        get() = conversations.filter { it.id != GROUP_ID && it.messages.isNotEmpty() }
 }
+
+/** Id obrolan grup (satu saja, tidak masuk riwayat). */
+const val GROUP_ID = "group"
+
+/** Obrolan grup direset setiap 7 hari. */
+const val GROUP_LIFETIME = 7L * 24 * 60 * 60 * 1000
 
 /** Status Groq. [offlineUntil] > sekarang berarti kuota habis dan Groq tidak ikut menjawab. */
 data class GroqState(
@@ -93,7 +107,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
 
     private val _state = MutableStateFlow(
         ChatState(
-            models = cache.load(), selectedModel = cache.selected, mode = groqStore.mode,
+            models = cache.load(), selectedModel = cache.selected, groupStarted = groqStore.groupStarted,
             groq = GroqState(keySet = groqStore.apiKey.isNotBlank(), model = groqStore.model)
         )
     )
@@ -103,6 +117,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch(Dispatchers.IO) {
             val saved = chats.load().sortedByDescending { it.updated }
             _state.update { s -> s.copy(conversations = saved + s.conversations) }
+            resetGroupIfExpired()
             reloadPlugins()
         }
         if (store.siwcAccessToken().isNotBlank()) {
@@ -150,6 +165,14 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
             return
         }
 
+        if (current.mode == ChatMode.GROUP) {
+            resetGroupIfExpired()
+            if (groqStore.groupStarted == 0L) {
+                val now = System.currentTimeMillis()
+                groqStore.groupStarted = now
+                _state.update { it.copy(groupStarted = now) }
+            }
+        }
         val id = current.currentId ?: UUID.randomUUID().toString()
         updateConversation(id) { it + Message(fromUser = true, text = text) }
 
@@ -253,12 +276,14 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
         nudge?.let { input.put(JSONObject().put("role", "user").put("content", it)) }
 
         try {
-            val plugins = PluginTools(current.plugins, connectors(current.plugins, ::note))
-            val instructions = listOfNotNull(
-                Persona.instructions(terminalConnected = false),
-                if (group) Persona.groupChat("ChatGPT", "Groq", user) else null,
-                plugins.instructions()
-            ).joinToString("\n\n")
+            // Plugin, terminal, dan fitur eksklusif lain hanya di obrolan solo. Grup: ngobrol biasa.
+            val active = if (group) emptyList() else current.plugins
+            val plugins = PluginTools(active, if (group) emptyList() else connectors(active, ::note))
+            val instructions = if (group) {
+                Persona.chatgptGroup(user)
+            } else {
+                listOfNotNull(Persona.instructions(terminalConnected = false), plugins.instructions()).joinToString("\n\n")
+            }
             val tools = plugins.tools()
             // Putaran berulang: model boleh membaca skill plugin, lalu melanjutkan jawabannya.
             repeat(MAX_TOOL_ROUNDS) {
@@ -373,12 +398,50 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
     private fun removeMessage(id: String, messageId: String) =
         updateConversation(id) { list -> list.filter { it.id != messageId } }
 
-    // ---- Mode dan Groq ----
+    // ---- Obrolan grup ----
 
-    fun setMode(mode: ChatMode) {
+    /** Membuka obrolan grup (bertiga dengan ChatGPT dan Groq). */
+    fun openGroup() {
         if (_state.value.busy) return
-        groqStore.mode = mode
-        _state.update { it.copy(mode = mode) }
+        resetGroupIfExpired()
+        _state.update { it.copy(currentId = GROUP_ID) }
+    }
+
+    /** Obrolan grup tidak masuk riwayat: isinya dihapus 7 hari setelah dimulai. */
+    private fun resetGroupIfExpired() {
+        val started = groqStore.groupStarted
+        if (started == 0L || System.currentTimeMillis() - started < GROUP_LIFETIME) return
+        groqStore.groupStarted = 0
+        _state.update { s ->
+            s.copy(conversations = s.conversations.filter { it.id != GROUP_ID }, groupStarted = 0)
+        }
+        persist()
+    }
+
+    // ---- Riwayat ----
+
+    /** Menghapus satu obrolan solo dari riwayat. */
+    fun deleteChat(id: String) {
+        if (_state.value.busy || id == GROUP_ID) return
+        _state.update { s ->
+            s.copy(
+                conversations = s.conversations.filter { it.id != id },
+                currentId = if (s.currentId == id) null else s.currentId
+            )
+        }
+        persist()
+    }
+
+    /** Menghapus semua riwayat obrolan solo. Obrolan grup tidak ikut terhapus. */
+    fun deleteAllChats() {
+        if (_state.value.busy) return
+        _state.update { s ->
+            s.copy(
+                conversations = s.conversations.filter { it.id == GROUP_ID },
+                currentId = if (s.currentId == GROUP_ID) GROUP_ID else null
+            )
+        }
+        persist()
     }
 
     /** Menyimpan API key lalu memuat daftar model Groq untuk memastikan key berlaku. */

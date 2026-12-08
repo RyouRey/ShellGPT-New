@@ -106,10 +106,10 @@ class GroqClient(private val apiKey: String) {
     }
 }
 
-/** Mode obrolan: hanya ChatGPT, atau ngobrol bertiga (pengguna, ChatGPT, Groq). */
+/** Jenis obrolan: solo dengan ChatGPT (riwayat, plugin), atau grup bertiga (ngobrol biasa). */
 enum class ChatMode(val label: String) { SOLO("Solo"), GROUP("Ngobrol") }
 
-/** API key Groq (terenkripsi), model terpilih, dan mode obrolan. */
+/** API key Groq (terenkripsi), model terpilih, dan awal obrolan grup. */
 class GroqStore(context: Context) {
     private val prefs = EncryptedSharedPreferences.create(
         context,
@@ -127,13 +127,10 @@ class GroqStore(context: Context) {
         get() = prefs.getString("model", "").orEmpty()
         set(v) { prefs.edit().putString("model", v).commit() }
 
-    var mode: ChatMode
-        get() = when (prefs.getString("mode", "SOLO")) {
-            // Mode lama (Grup dan Diskusi) sekarang menjadi Ngobrol bertiga.
-            "GROUP", "DEBATE" -> ChatMode.GROUP
-            else -> ChatMode.SOLO
-        }
-        set(v) { prefs.edit().putString("mode", v.name).commit() }
+    /** Kapan obrolan grup yang sekarang dimulai (0 = belum ada). */
+    var groupStarted: Long
+        get() = prefs.getLong("group_started", 0)
+        set(v) { prefs.edit().putLong("group_started", v).commit() }
 
     fun clear() { prefs.edit().clear().commit() }
 }

@@ -57,7 +57,8 @@ fun ChatScreen(vm: ChatViewModel = viewModel()) {
     var draft by rememberSaveable { mutableStateOf("") }
     var drawer by rememberSaveable { mutableStateOf(false) }
     var plugins by rememberSaveable { mutableStateOf(false) }
-    BackHandler(enabled = drawer && !plugins) { drawer = false }
+    var settings by rememberSaveable { mutableStateOf(false) }
+    BackHandler(enabled = drawer && !plugins && !settings) { drawer = false }
 
     Box(Modifier.fillMaxSize().background(Bg)) {
         Column(Modifier.fillMaxSize().safeDrawingPadding()) {
@@ -78,7 +79,11 @@ fun ChatScreen(vm: ChatViewModel = viewModel()) {
             enter = slideInHorizontally { -it },
             exit = slideOutHorizontally { -it }
         ) {
-            Drawer(state, vm, onClose = { drawer = false }, onOpenPlugins = { drawer = false; plugins = true })
+            Drawer(
+                state, vm, onClose = { drawer = false },
+                onOpenPlugins = { drawer = false; plugins = true },
+                onOpenSettings = { drawer = false; settings = true }
+            )
         }
         AnimatedVisibility(
             visible = plugins,
@@ -86,6 +91,13 @@ fun ChatScreen(vm: ChatViewModel = viewModel()) {
             exit = slideOutHorizontally { it }
         ) {
             PluginScreen(state, vm, onBack = { plugins = false })
+        }
+        AnimatedVisibility(
+            visible = settings,
+            enter = slideInHorizontally { it },
+            exit = slideOutHorizontally { it }
+        ) {
+            SettingsScreen(state, vm, onBack = { settings = false })
         }
     }
 }
@@ -98,7 +110,7 @@ private fun TopBar(state: ChatState, onMenu: () -> Unit, onNewChat: () -> Unit) 
         !state.connected -> "Belum terhubung"
         state.status != "Siap" && state.status.isNotBlank() -> state.status
         state.mode == ChatMode.SOLO -> model ?: "Belum ada model"
-        else -> "${state.mode.label} · ${model ?: "ChatGPT"} + " + when {
+        else -> "Obrolan grup · ${model ?: "ChatGPT"} + " + when {
             !state.groq.keySet -> "Groq (belum diatur)"
             state.groq.online -> "Groq"
             else -> "Groq offline"
@@ -132,6 +144,16 @@ private fun EmptyState(state: ChatState, onConnect: () -> Unit) {
     ) {
         Logo(64)
         Spacer(Modifier.height(Space.lg))
+        if (state.connected && state.mode == ChatMode.GROUP) {
+            Text("Obrolan grup", style = MaterialTheme.typography.headlineSmall, color = TextMain, textAlign = TextAlign.Center)
+            Spacer(Modifier.height(Space.sm))
+            Text(
+                "Ngobrol santai bertiga: kamu, ChatGPT, dan Groq. Di sini tidak ada plugin atau fitur lain, " +
+                    "dan obrolannya tidak masuk riwayat: isinya direset 7 hari setelah dimulai.",
+                style = MaterialTheme.typography.bodyMedium, color = Muted, textAlign = TextAlign.Center
+            )
+            return@Column
+        }
         Text(
             if (state.connected) greeting(state.name) else "Hubungkan akun ChatGPT",
             style = MaterialTheme.typography.headlineSmall, color = TextMain, textAlign = TextAlign.Center
@@ -183,10 +205,10 @@ private fun MessageItem(message: Message, waiting: Boolean) {
         Box(Modifier.fillMaxWidth().padding(start = 48.dp), contentAlignment = Alignment.CenterEnd) {
             SelectionContainer {
                 Text(
-                    message.text, style = MaterialTheme.typography.bodyLarge, color = TextMain,
+                    message.text, style = MaterialTheme.typography.bodyLarge, color = OnUserBubble,
                     modifier = Modifier
                         .clip(RoundedCornerShape(Radius.md, Radius.md, Space.xs, Radius.md))
-                        .background(Accent.copy(alpha = 0.16f))
+                        .background(UserBubble)
                         .padding(horizontal = Space.lg, vertical = Space.md)
                 )
             }
@@ -206,8 +228,16 @@ private fun MessageItem(message: Message, waiting: Boolean) {
         val isGroq = message.speaker == Speaker.GROQ
         val shape = RoundedCornerShape(Radius.md, Radius.md, Radius.md, Space.xs)
         Column(
-            Modifier.padding(end = Space.xl).clip(shape).background(Field)
-                .border(1.dp, if (isGroq) GroqOrange.copy(alpha = 0.45f) else Line, shape)
+            Modifier.padding(end = Space.xl).clip(shape).background(AiBubble)
+                .border(
+                    1.dp,
+                    when {
+                        isGroq -> GroqOrange.copy(alpha = 0.45f)
+                        AiBorder -> Line
+                        else -> androidx.compose.ui.graphics.Color.Transparent
+                    },
+                    shape
+                )
                 .padding(horizontal = Space.lg, vertical = Space.md)
         ) {
             if (message.speaker != null) {
@@ -332,22 +362,6 @@ private fun PlusMenu(state: ChatState, vm: ChatViewModel) {
         DropdownMenu(expanded = open, onDismissRequest = { open = false }, shape = RoundedCornerShape(Radius.md)) {
             MenuItem(Icons.Rounded.EditNote, "Obrolan baru") { vm.newChat(); open = false }
             MenuItem(Icons.Rounded.Refresh, "Muat ulang daftar model") { vm.loadModels(); open = false }
-            HorizontalDivider(color = Line, modifier = Modifier.padding(vertical = Space.xs))
-            Text(
-                "MODE", style = MaterialTheme.typography.labelSmall, color = Muted,
-                modifier = Modifier.padding(horizontal = Space.lg, vertical = Space.xs)
-            )
-            ChatMode.entries.forEach { mode ->
-                val selected = state.mode == mode
-                MenuItem(
-                    if (selected) Icons.Rounded.CheckCircle else Icons.Rounded.RadioButtonUnchecked,
-                    when (mode) {
-                        ChatMode.SOLO -> "Solo: ChatGPT saja"
-                        ChatMode.GROUP -> "Ngobrol bertiga: kamu, ChatGPT, Groq"
-                    },
-                    color = if (selected) Accent else TextMain
-                ) { vm.setMode(mode); open = false }
-            }
         }
     }
 }
