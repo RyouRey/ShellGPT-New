@@ -91,6 +91,13 @@ libandroid-spawn
 libandroid-shmem
 libandroid-selinux
 
+# Instrumentasi dan rakitan (frida dari root-packages Termux; sisanya resep ShellGPT di bootstrap/recipes)
+frida
+keystone
+python-lief
+r2ghidra
+rz-ghidra
+
 # Userland dan emulasi
 proot
 proot-distro

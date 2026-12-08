@@ -50,6 +50,8 @@ printf 'TERMUX_SUBPKG_DEPENDS="libc++, pulseaudio"\n' > "$tp/packages/libmpg123/
   && pass "libmpg123 tanpa pulseaudio" || die "libmpg123: $(cat "$tp/packages/libmpg123/"*)"
 [ "$(grep -c 'SHELLGPT: hapus .la' "$tp/build-package.sh")" = 1 ] && grep -B1 'termux_step_configure$' "$tp/build-package.sh" | grep -q '\.la" -delete' \
   && bash -n "$tp/build-package.sh" && pass "build-package.sh: .la dihapus sebelum configure" || die "tambalan .la: $(cat "$tp/build-package.sh")"
+for r in "$ROOT"/recipes/*/; do n=$(basename "$r"); cmp -s "$r/build.sh" "$tp/packages/$n/build.sh" || die "resep $n tidak disalin"; bash -n "$r/build.sh" || die "sintaks resep $n"; done
+pass "resep ShellGPT disalin ($(ls -d "$ROOT"/recipes/*/ | wc -l))"
 grep -q "^TERMUX_REPO__PREFIX=\"/data/data/$PKG/files/usr\"" "$tp/scripts/properties.sh" && pass "properties.sh"
 [ "$(jq -r '.packages.url' "$tp/repo.json")" = "$BASE/termux-main" ] && pass "repo.json"
 grep -q "$BASE/termux-main/" "$tp/packages/apt/build.sh" && ! grep -q termux.dev "$tp/packages/apt/build.sh" && pass "URL apt diganti"

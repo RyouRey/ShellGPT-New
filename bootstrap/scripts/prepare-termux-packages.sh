@@ -199,4 +199,16 @@ if [ -f build-package.sh ] && ! grep -q 'SHELLGPT: hapus .la' build-package.sh; 
   grep -q 'SHELLGPT: hapus .la' build-package.sh || { echo "Tambalan .la gagal" >&2; exit 1; }
 fi
 
+# Resep tambahan ShellGPT (bootstrap/recipes/<nama>) disalin ke packages/<nama>.
+R="$HERE/../recipes"
+if [ -d "$R" ]; then
+  for d in "$R"/*/; do
+    [ -f "$d/build.sh" ] || continue
+    n=$(basename "$d")
+    rm -rf "packages/$n"
+    cp -r "$d" "packages/$n"
+    echo "Resep ShellGPT: $n"
+  done
+fi
+
 echo "Persiapan termux-packages selesai untuk $PKG -> $BASE"
