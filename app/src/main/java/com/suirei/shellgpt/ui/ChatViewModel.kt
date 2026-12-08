@@ -13,7 +13,13 @@ import com.suirei.shellgpt.chat.Conversation
 import com.suirei.shellgpt.chat.Message
 import com.suirei.shellgpt.chat.Model
 import com.suirei.shellgpt.chat.ModelCache
+import com.suirei.shellgpt.chat.ChatMode
+import com.suirei.shellgpt.chat.GeminiClient
+import com.suirei.shellgpt.chat.GeminiLimitException
+import com.suirei.shellgpt.chat.GeminiStore
+import com.suirei.shellgpt.chat.GroupTranscript
 import com.suirei.shellgpt.chat.InstalledPlugin
+import com.suirei.shellgpt.chat.Speaker
 import com.suirei.shellgpt.chat.McpClient
 import com.suirei.shellgpt.chat.Persona
 import com.suirei.shellgpt.chat.Plugin
@@ -43,14 +49,32 @@ data class ChatState(
     val selectedModel: String = "",
     val busy: Boolean = false,
     val status: String = "Belum terhubung",
-    val plugins: List<InstalledPlugin> = emptyList()
+    val plugins: List<InstalledPlugin> = emptyList(),
+    val mode: ChatMode = ChatMode.SOLO,
+    val gemini: GeminiState = GeminiState()
 ) {
     val messages: List<Message>
         get() = conversations.firstOrNull { it.id == currentId }?.messages.orEmpty()
 }
 
+/** Status Gemini. [offlineUntil] > sekarang berarti kuota habis dan Gemini tidak ikut menjawab. */
+data class GeminiState(
+    val keySet: Boolean = false,
+    val model: String = "",
+    val models: List<Model> = emptyList(),
+    val offlineUntil: Long = 0,
+    /** Pemberitahuan "Gemini offline" sudah ditampilkan untuk masa offline ini. */
+    val notified: Boolean = false,
+    val error: String? = null
+) {
+    val online: Boolean get() = keySet && model.isNotBlank() && System.currentTimeMillis() >= offlineUntil
+}
+
 class ChatViewModel(application: Application) : AndroidViewModel(application) {
-    private companion object { const val MAX_TOOL_ROUNDS = 8 }
+    private companion object {
+        const val MAX_TOOL_ROUNDS = 8
+        const val DEBATE_ROUNDS = 3
+    }
 
     private val store = EncryptedSiwcTokenStore(application)
     private val auth = SiwcAuthRepository(store, appName = "ShellGPT")
@@ -58,10 +82,14 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
     private val cache = ModelCache(application)
     private val chats = ChatStore(application)
     private val pluginStore = PluginStore(application)
+    private val geminiStore = GeminiStore(application)
     private var job: Job? = null
 
     private val _state = MutableStateFlow(
-        ChatState(models = cache.load(), selectedModel = cache.selected)
+        ChatState(
+            models = cache.load(), selectedModel = cache.selected, mode = geminiStore.mode,
+            gemini = GeminiState(keySet = geminiStore.apiKey.isNotBlank(), model = geminiStore.model)
+        )
     )
     val state = _state.asStateFlow()
 
@@ -106,23 +134,74 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
         if (text.isEmpty() || current.busy || !current.connected || current.selectedModel.isBlank()) return
 
         val id = current.currentId ?: UUID.randomUUID().toString()
-        val question = Message(fromUser = true, text = text)
-        val answer = Message(fromUser = false, text = "")
-        val input = JSONArray()
-        (current.messages + question).filter { it.text.isNotBlank() }.forEach { m ->
-            input.put(JSONObject().put("role", if (m.fromUser) "user" else "assistant").put("content", m.text))
-        }
-        updateConversation(id) { it + question + answer }
+        updateConversation(id) { it + Message(fromUser = true, text = text) }
 
+        val lower = text.lowercase()
+        val onlyGemini = "@gemini" in lower && "@chatgpt" !in lower
+        val onlyChatgpt = "@chatgpt" in lower && "@gemini" !in lower
+
+        run("ChatGPT sedang menjawab...") {
+            when (current.mode) {
+                ChatMode.SOLO -> chatgptTurn(id, current, labelled = false)
+                ChatMode.GROUP -> {
+                    if (!onlyGemini) chatgptTurn(id, current, labelled = true)
+                    if (!onlyChatgpt) geminiTurn(id, debate = false)
+                }
+                ChatMode.DEBATE -> debate(id, current)
+            }
+        }
+    }
+
+    /** Diskusi otomatis: ChatGPT dan Gemini bergantian, lalu ChatGPT menyimpulkan. */
+    private suspend fun debate(id: String, current: ChatState) {
+        for (round in 1..DEBATE_ROUNDS) {
+            val note = "[Diskusi putaran $round dari $DEBATE_ROUNDS.]"
+            chatgptTurn(id, current, labelled = true, extra = Persona.DEBATE, nudge = if (round > 1) note else null)
+            if (!geminiTurn(id, debate = true)) break
+        }
+        chatgptTurn(
+            id, current, labelled = true,
+            nudge = "[Diskusi selesai. Tulis kesimpulan singkat untuk pengguna: poin yang disepakati, yang masih berbeda, dan saran akhir.]"
+        )
+    }
+
+    /**
+     * Satu jawaban ChatGPT (dengan plugin). [labelled]: pesan diberi label ChatGPT (mode grup/diskusi).
+     * [nudge]: catatan tambahan sebagai giliran pengguna, misalnya perintah menyimpulkan.
+     */
+    private suspend fun chatgptTurn(
+        id: String,
+        current: ChatState,
+        labelled: Boolean,
+        extra: String? = null,
+        nudge: String? = null
+    ) {
+        _state.update { it.copy(status = "ChatGPT sedang menjawab...") }
+        val history = messagesOf(id)
+        val answer = Message(fromUser = false, text = "", speaker = if (labelled) Speaker.CHATGPT else null)
+        updateConversation(id) { it + answer }
         fun note(use: ToolUse) = editMessage(id, answer.id) { it.copy(tools = it.tools + use) }
 
-        run(
-            "ChatGPT sedang menjawab...",
-            onError = { message -> editMessage(id, answer.id) { it.copy(error = message) } }
-        ) {
+        val input = JSONArray()
+        if (labelled) {
+            GroupTranscript.build(history, Speaker.CHATGPT).forEach { (mine, t) ->
+                input.put(JSONObject().put("role", if (mine) "assistant" else "user").put("content", t))
+            }
+        } else {
+            history.filter { it.text.isNotBlank() && !it.isSystem }.forEach { m ->
+                input.put(JSONObject().put("role", if (m.fromUser) "user" else "assistant").put("content", m.text))
+            }
+        }
+        nudge?.let { input.put(JSONObject().put("role", "user").put("content", it)) }
+
+        try {
             val plugins = PluginTools(current.plugins, connectors(current.plugins, ::note))
-            val instructions = listOfNotNull(Persona.instructions(terminalConnected = false), plugins.instructions())
-                .joinToString("\n\n")
+            val instructions = listOfNotNull(
+                Persona.instructions(terminalConnected = false),
+                if (labelled) Persona.CHATGPT_GROUP else null,
+                extra,
+                plugins.instructions()
+            ).joinToString("\n\n")
             val tools = plugins.tools()
             // Putaran berulang: model boleh membaca skill plugin, lalu melanjutkan jawabannya.
             repeat(MAX_TOOL_ROUNDS) {
@@ -130,7 +209,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
                     current.selectedModel, instructions, input, tools,
                     onDelta = { delta -> editMessage(id, answer.id) { it.copy(text = it.text + delta) } }
                 )
-                if (turn.calls.isEmpty()) return@run
+                if (turn.calls.isEmpty()) return
                 if (turn.text.isNotBlank()) input.put(JSONObject().put("role", "assistant").put("content", turn.text))
                 for (call in turn.calls) {
                     input.put(
@@ -145,7 +224,110 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
                 }
             }
             error("Berhenti setelah $MAX_TOOL_ROUNDS putaran tool")
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            editMessage(id, answer.id) { it.copy(error = e.message ?: "Kesalahan tidak diketahui") }
+            throw e
         }
+    }
+
+    /**
+     * Satu jawaban Gemini. Mengembalikan false bila Gemini tidak ikut (tanpa key, offline, atau kuota habis).
+     * Saat kuota habis, pemberitahuan "Gemini offline" muncul sekali per masa offline, seperti di grup chat.
+     */
+    private suspend fun geminiTurn(id: String, debate: Boolean): Boolean {
+        val g = _state.value.gemini
+        if (!g.keySet || g.model.isBlank()) {
+            if (!g.notified) {
+                systemNotice(id, "Gemini belum diatur. Isi API key Gemini di menu samping.")
+                _state.update { it.copy(gemini = it.gemini.copy(notified = true)) }
+            }
+            return false
+        }
+        if (!g.online) return false
+
+        _state.update { it.copy(status = "Gemini sedang menjawab...") }
+        val history = messagesOf(id)
+        val answer = Message(fromUser = false, text = "", speaker = Speaker.GEMINI)
+        updateConversation(id) { it + answer }
+        val turns = GroupTranscript.build(history, Speaker.GEMINI)
+            .map { (mine, t) -> GeminiClient.Turn(if (mine) "model" else "user", t) }
+            .dropWhile { it.role == "model" }
+        return try {
+            GeminiClient(geminiStore.apiKey).stream(g.model, Persona.gemini(debate), turns) { delta ->
+                editMessage(id, answer.id) { it.copy(text = it.text + delta) }
+            }
+            _state.update { it.copy(gemini = it.gemini.copy(notified = false, error = null)) }
+            true
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: GeminiLimitException) {
+            removeMessage(id, answer.id)
+            val alreadyNotified = _state.value.gemini.notified
+            _state.update { it.copy(gemini = it.gemini.copy(offlineUntil = e.until, notified = true, error = e.message)) }
+            if (!alreadyNotified) systemNotice(id, "Gemini offline")
+            false
+        } catch (e: Exception) {
+            editMessage(id, answer.id) { it.copy(error = e.message ?: "Gemini gagal menjawab") }
+            false
+        }
+    }
+
+    private fun systemNotice(id: String, text: String) =
+        updateConversation(id) { it + Message(fromUser = false, text = text, speaker = Speaker.SYSTEM) }
+
+    private fun messagesOf(id: String): List<Message> =
+        _state.value.conversations.firstOrNull { it.id == id }?.messages.orEmpty()
+
+    private fun removeMessage(id: String, messageId: String) =
+        updateConversation(id) { list -> list.filter { it.id != messageId } }
+
+    // ---- Mode dan Gemini ----
+
+    fun setMode(mode: ChatMode) {
+        if (_state.value.busy) return
+        geminiStore.mode = mode
+        _state.update { it.copy(mode = mode) }
+    }
+
+    /** Menyimpan API key lalu memuat daftar model Gemini untuk memastikan key berlaku. */
+    fun setGeminiKey(key: String) = run("Memeriksa API key Gemini...") {
+        geminiStore.apiKey = key
+        _state.update { it.copy(gemini = it.gemini.copy(keySet = key.isNotBlank(), error = null, offlineUntil = 0, notified = false)) }
+        fetchGeminiModels()
+    }
+
+    fun loadGeminiModels() = run("Memuat model Gemini...") { fetchGeminiModels() }
+
+    private suspend fun fetchGeminiModels() {
+        try {
+            val models = GeminiClient(geminiStore.apiKey).listModels()
+            // Bawaan: model Flash terbaru (kuota gratisnya paling longgar).
+            val chosen = geminiStore.model.takeIf { m -> models.any { it.slug == m } }
+                ?: models.filter { "flash" in it.slug && "lite" !in it.slug && "image" !in it.slug && "tts" !in it.slug }
+                    .maxByOrNull { it.slug }?.slug
+                ?: models.firstOrNull()?.slug.orEmpty()
+            geminiStore.model = chosen
+            _state.update { it.copy(gemini = it.gemini.copy(models = models, model = chosen, error = null)) }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            _state.update { it.copy(gemini = it.gemini.copy(error = e.message)) }
+            throw e
+        }
+    }
+
+    fun selectGeminiModel(slug: String) {
+        geminiStore.model = slug
+        _state.update { it.copy(gemini = it.gemini.copy(model = slug, offlineUntil = 0, notified = false)) }
+    }
+
+    fun removeGeminiKey() {
+        if (_state.value.busy) return
+        geminiStore.apiKey = ""
+        geminiStore.model = ""
+        _state.update { it.copy(gemini = GeminiState()) }
     }
 
     // ---- Plugin ----
@@ -226,6 +408,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
         cache.clear()
         chats.clear()
         runCatching { pluginStore.clear() }
+        runCatching { geminiStore.clear() }
         _state.value = ChatState(status = "Token lokal dan riwayat dihapus")
         viewModelScope.launch(Dispatchers.IO) { reloadPlugins() }
     }

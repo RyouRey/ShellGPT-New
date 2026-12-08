@@ -163,6 +163,7 @@ private fun initials(state: ChatState): String =
 private fun SettingsCard(state: ChatState, vm: ChatViewModel) {
     var accountSheet by remember { mutableStateOf(false) }
     var modelSheet by remember { mutableStateOf(false) }
+    var geminiSheet by remember { mutableStateOf(false) }
     val shape = RoundedCornerShape(Radius.lg)
     val modelName = state.models.firstOrNull { it.slug == state.selectedModel }?.displayName ?: "Pilih model"
 
@@ -181,10 +182,26 @@ private fun SettingsCard(state: ChatState, vm: ChatViewModel) {
             enabled = state.connected,
             onClick = { modelSheet = true }
         )
+        HorizontalDivider(Modifier.padding(start = 60.dp), color = Line)
+        CardRow(
+            leading = {
+                Box(Modifier.size(28.dp).clip(CircleShape).background(GeminiBlue.copy(alpha = 0.16f)), contentAlignment = Alignment.Center) {
+                    Text("G", style = MaterialTheme.typography.labelLarge, color = GeminiBlue)
+                }
+            },
+            label = "Gemini",
+            value = when {
+                !state.gemini.keySet -> "Belum diatur"
+                state.gemini.online -> state.gemini.models.firstOrNull { it.slug == state.gemini.model }?.displayName ?: state.gemini.model
+                else -> "Offline (kuota habis)"
+            },
+            onClick = { geminiSheet = true }
+        )
     }
 
     if (accountSheet) AccountSheet(state, vm) { accountSheet = false }
     if (modelSheet) ModelSheet(state, vm) { modelSheet = false }
+    if (geminiSheet) GeminiSheet(state, vm) { geminiSheet = false }
 }
 
 @Composable
@@ -224,7 +241,7 @@ private fun Sheet(onDismiss: () -> Unit, content: @Composable ColumnScope.() -> 
         containerColor = Field,
         dragHandle = { BottomSheetDefaults.DragHandle(color = Line) }
     ) {
-        Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(bottom = Space.lg), content = content)
+        Column(Modifier.fillMaxWidth().navigationBarsPadding().imePadding().padding(bottom = Space.lg), content = content)
     }
 }
 
@@ -309,6 +326,81 @@ private fun ModelSheet(state: ChatState, vm: ChatViewModel, onDismiss: () -> Uni
                         }
                     }
                     if (selected) Icon(Icons.Rounded.CheckCircle, "Dipilih", tint = Accent, modifier = Modifier.size(Size.icon))
+                }
+            }
+        }
+    }
+}
+
+/** Pengaturan Gemini: API key gratis, model, dan status kuota. */
+@Composable
+private fun GeminiSheet(state: ChatState, vm: ChatViewModel, onDismiss: () -> Unit) {
+    val g = state.gemini
+    var key by remember { mutableStateOf("") }
+    LaunchedEffect(g.keySet) { if (g.keySet && g.models.isEmpty() && !state.busy) vm.loadGeminiModels() }
+
+    Sheet(onDismiss) {
+        Column(Modifier.padding(horizontal = Space.xl)) {
+            Text("Gemini", style = MaterialTheme.typography.titleMedium, color = TextMain)
+            Text(
+                "Dipakai di mode Grup dan Diskusi. Pakai API key gratis dari aistudio.google.com/apikey. " +
+                    "Di tier gratis, Google boleh memakai isi obrolan untuk meningkatkan produknya.",
+                style = MaterialTheme.typography.bodySmall, color = Muted, modifier = Modifier.padding(top = Space.xs)
+            )
+            Spacer(Modifier.height(Space.md))
+            Tag(
+                when {
+                    !g.keySet -> "Belum diatur"
+                    g.online -> "Online"
+                    else -> "Offline sampai " + java.text.DateFormat.getTimeInstance(java.text.DateFormat.SHORT).format(java.util.Date(g.offlineUntil))
+                },
+                color = when { !g.keySet -> Muted; g.online -> GeminiBlue; else -> Danger }
+            )
+            g.error?.let {
+                Text(it, style = MaterialTheme.typography.bodySmall, color = Danger, modifier = Modifier.padding(top = Space.sm))
+            }
+
+            Text(
+                if (g.keySet) "GANTI API KEY" else "API KEY", style = MaterialTheme.typography.labelMedium, color = Muted,
+                modifier = Modifier.padding(top = Space.lg, bottom = Space.xs)
+            )
+            val shape = RoundedCornerShape(Radius.sm)
+            androidx.compose.foundation.text.BasicTextField(
+                value = key, onValueChange = { key = it }, singleLine = true,
+                visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(),
+                textStyle = MaterialTheme.typography.bodyMedium.copy(color = TextMain, fontFamily = Mono),
+                cursorBrush = androidx.compose.ui.graphics.SolidColor(Accent),
+                modifier = Modifier.fillMaxWidth().clip(shape).background(Bg).border(1.dp, Line, shape)
+                    .padding(horizontal = Space.md, vertical = Space.md)
+            )
+            Spacer(Modifier.height(Space.md))
+            Row(horizontalArrangement = Arrangement.spacedBy(Space.sm)) {
+                PillButton("Simpan", { vm.setGeminiKey(key); key = "" }, enabled = key.isNotBlank() && !state.busy)
+                if (g.keySet) PillButton("Hapus key", { vm.removeGeminiKey() }, tone = Tone.Ghost, enabled = !state.busy)
+            }
+        }
+
+        if (g.models.isNotEmpty()) {
+            Text(
+                "MODEL", style = MaterialTheme.typography.labelMedium, color = Muted,
+                modifier = Modifier.padding(start = Space.xl, top = Space.lg, bottom = Space.xs)
+            )
+            LazyColumn(Modifier.fillMaxWidth().heightIn(max = 320.dp), contentPadding = PaddingValues(horizontal = Space.md)) {
+                items(g.models, key = { it.slug }) { model ->
+                    val selected = model.slug == g.model
+                    Row(
+                        Modifier.fillMaxWidth().clip(RoundedCornerShape(Radius.md))
+                            .background(if (selected) GeminiBlue.copy(alpha = 0.12f) else Color.Transparent)
+                            .clickable(enabled = !state.busy, role = Role.Button) { vm.selectGeminiModel(model.slug) }
+                            .padding(horizontal = Space.md, vertical = Space.md),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(Modifier.weight(1f)) {
+                            Text(model.displayName, style = MaterialTheme.typography.labelLarge, color = TextMain)
+                            Text(model.slug, style = MaterialTheme.typography.bodySmall, color = Muted, fontFamily = Mono)
+                        }
+                        if (selected) Icon(Icons.Rounded.CheckCircle, "Dipilih", tint = GeminiBlue, modifier = Modifier.size(Size.icon))
+                    }
                 }
             }
         }

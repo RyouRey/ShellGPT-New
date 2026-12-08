@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.selection.SelectionContainer
@@ -39,6 +40,10 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.compose.ui.res.stringResource
 import com.suirei.shellgpt.R
 import com.suirei.shellgpt.chat.Message
+import com.suirei.shellgpt.chat.ChatMode
+import com.suirei.shellgpt.chat.Speaker
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.RadioButtonUnchecked
 import com.suirei.shellgpt.chat.ToolUse
 import androidx.compose.material.icons.rounded.Extension
 
@@ -89,7 +94,12 @@ private fun TopBar(state: ChatState, onMenu: () -> Unit, onNewChat: () -> Unit) 
         state.busy -> state.status
         !state.connected -> "Belum terhubung"
         state.status != "Siap" && state.status.isNotBlank() -> state.status
-        else -> model ?: "Belum ada model"
+        state.mode == ChatMode.SOLO -> model ?: "Belum ada model"
+        else -> "${state.mode.label} · ${model ?: "ChatGPT"} + " + when {
+            !state.gemini.keySet -> "Gemini (belum diatur)"
+            state.gemini.online -> "Gemini"
+            else -> "Gemini offline"
+        }
     }
     Row(
         Modifier.fillMaxWidth().padding(horizontal = Space.md, vertical = Space.sm),
@@ -178,15 +188,33 @@ private fun MessageItem(message: Message, waiting: Boolean) {
                 )
             }
         }
+    } else if (message.isSystem) {
+        // Pemberitahuan sistem, seperti "Gemini offline" di grup WhatsApp.
+        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+            Text(
+                message.text, style = MaterialTheme.typography.labelMedium, color = Muted,
+                modifier = Modifier.clip(CircleShape).background(Field).padding(horizontal = Space.md, vertical = Space.xs + 2.dp)
+            )
+        }
     } else {
         val empty = message.text.isBlank() && message.tools.isEmpty() && message.error == null
         if (empty && !waiting) return
-        // Gelembung ChatGPT: kiri, permukaan gelap bergaris, sudut kiri bawah lebih tajam.
+        // Gelembung AI: kiri, permukaan gelap bergaris, sudut kiri bawah lebih tajam. Gemini bergaris biru.
+        val isGemini = message.speaker == Speaker.GEMINI
         val shape = RoundedCornerShape(Radius.md, Radius.md, Radius.md, Space.xs)
         Column(
-            Modifier.padding(end = Space.xl).clip(shape).background(Field).border(1.dp, Line, shape)
+            Modifier.padding(end = Space.xl).clip(shape).background(Field)
+                .border(1.dp, if (isGemini) GeminiBlue.copy(alpha = 0.45f) else Line, shape)
                 .padding(horizontal = Space.lg, vertical = Space.md)
         ) {
+            if (message.speaker != null) {
+                Text(
+                    if (isGemini) "Gemini" else "ChatGPT",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = if (isGemini) GeminiBlue else Accent,
+                    modifier = Modifier.padding(bottom = Space.xs)
+                )
+            }
             if (message.tools.isNotEmpty()) {
                 Column(
                     Modifier.padding(bottom = if (message.text.isNotBlank()) Space.sm else 0.dp),
@@ -260,7 +288,14 @@ private fun InputBar(
             modifier = Modifier.weight(1f).padding(horizontal = Space.md, vertical = 10.dp),
             decorationBox = { inner ->
                 Box {
-                    if (draft.isEmpty()) Text("Chat dengan ChatGPT", style = MaterialTheme.typography.bodyLarge, color = Muted)
+                    if (draft.isEmpty()) Text(
+                        when (state.mode) {
+                            ChatMode.SOLO -> "Chat dengan ChatGPT"
+                            ChatMode.GROUP -> "Chat dengan ChatGPT dan Gemini"
+                            ChatMode.DEBATE -> "Topik diskusi ChatGPT dan Gemini"
+                        },
+                        style = MaterialTheme.typography.bodyLarge, color = Muted, maxLines = 1, overflow = TextOverflow.Ellipsis
+                    )
                     inner()
                 }
             }
@@ -284,6 +319,23 @@ private fun PlusMenu(state: ChatState, vm: ChatViewModel) {
         DropdownMenu(expanded = open, onDismissRequest = { open = false }, shape = RoundedCornerShape(Radius.md)) {
             MenuItem(Icons.Rounded.EditNote, "Obrolan baru") { vm.newChat(); open = false }
             MenuItem(Icons.Rounded.Refresh, "Muat ulang daftar model") { vm.loadModels(); open = false }
+            HorizontalDivider(color = Line, modifier = Modifier.padding(vertical = Space.xs))
+            Text(
+                "MODE", style = MaterialTheme.typography.labelSmall, color = Muted,
+                modifier = Modifier.padding(horizontal = Space.lg, vertical = Space.xs)
+            )
+            ChatMode.entries.forEach { mode ->
+                val selected = state.mode == mode
+                MenuItem(
+                    if (selected) Icons.Rounded.CheckCircle else Icons.Rounded.RadioButtonUnchecked,
+                    when (mode) {
+                        ChatMode.SOLO -> "Solo: ChatGPT saja"
+                        ChatMode.GROUP -> "Grup: ChatGPT + Gemini"
+                        ChatMode.DEBATE -> "Diskusi otomatis"
+                    },
+                    color = if (selected) Accent else TextMain
+                ) { vm.setMode(mode); open = false }
+            }
         }
     }
 }

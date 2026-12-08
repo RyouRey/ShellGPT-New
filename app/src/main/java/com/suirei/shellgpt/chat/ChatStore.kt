@@ -26,6 +26,7 @@ class ChatStore(context: Context) {
                         fromUser = m.getBoolean("user"),
                         text = m.optString("text"),
                         error = m.optString("error").ifBlank { null },
+                        speaker = m.optString("speaker").ifBlank { null },
                         tools = (0 until tools.length()).map { k ->
                             val t = tools.getJSONObject(k)
                             ToolUse(t.optString("plugin"), t.optString("action"), t.optString("error").ifBlank { null })
@@ -49,7 +50,8 @@ class ChatStore(context: Context) {
                 }
                 messages.put(
                     JSONObject().put("user", m.fromUser).put("text", m.text)
-                        .put("error", m.error ?: "").put("tools", tools).put("id", m.id)
+                        .put("error", m.error ?: "").put("tools", tools)
+                        .put("speaker", m.speaker ?: "").put("id", m.id)
                 )
             }
             array.put(
