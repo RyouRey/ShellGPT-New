@@ -40,7 +40,13 @@ printf 'TERMUX_PKG_VERSION=1\n' > "$tp/packages/termux-keyring/build.sh"
 printf 'TERMUX_PKG_VERSION=1\n' > "$tp/packages/termux-tools/build.sh"
 printf 'TERMUX_PKG_VERSION=1\ntermux_step_pre_configure() {\n\t:\n}\n' > "$tp/packages/command-not-found/build.sh"
 printf 'TERMUX_PKG_VERSION=1\ntermux_step_post_make_install() {\n\techo "deb https://packages-cf.termux.dev/apt/termux-main/ stable main" > x\n}\n' > "$tp/packages/apt/build.sh"
+mkdir -p "$tp/packages/libmpg123"
+printf 'TERMUX_PKG_VERSION=1\nTERMUX_PKG_BUILD_DEPENDS="pulseaudio"\n' > "$tp/packages/libmpg123/build.sh"
+printf 'TERMUX_SUBPKG_DEPENDS="libc++, pulseaudio"\n' > "$tp/packages/libmpg123/mpg123.subpackage.sh"
 "$ROOT/scripts/prepare-termux-packages.sh" "$tp" "$PKG" "$BASE" "$T/pub.gpg" > "$T/prep.log" || { cat "$T/prep.log"; die prepare; }
+! grep -q pulseaudio "$tp/packages/libmpg123/mpg123.subpackage.sh" && grep -q '^TERMUX_SUBPKG_DEPENDS="libc++"$' "$tp/packages/libmpg123/mpg123.subpackage.sh" \
+  && grep -q '^TERMUX_PKG_BUILD_DEPENDS=""$' "$tp/packages/libmpg123/build.sh" && grep -q 'with-audio=dummy' "$tp/packages/libmpg123/build.sh" \
+  && pass "libmpg123 tanpa pulseaudio" || die "libmpg123: $(cat "$tp/packages/libmpg123/"*)"
 grep -q "^TERMUX_REPO__PREFIX=\"/data/data/$PKG/files/usr\"" "$tp/scripts/properties.sh" && pass "properties.sh"
 [ "$(jq -r '.packages.url' "$tp/repo.json")" = "$BASE/termux-main" ] && pass "repo.json"
 grep -q "$BASE/termux-main/" "$tp/packages/apt/build.sh" && ! grep -q termux.dev "$tp/packages/apt/build.sh" && pass "URL apt diganti"

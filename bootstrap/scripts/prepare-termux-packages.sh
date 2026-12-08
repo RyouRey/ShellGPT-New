@@ -169,4 +169,23 @@ add_hook packages/command-not-found termux_step_post_get_source '	local f="$TERM
 	sed -i "s|^    throw new Error(\`\${url} returned \${response.status}\`);|    if (response.status === 404) { console.warn(\`\${url} returned 404; ShellGPT: dianggap kosong\`); return (await import(\"node:zlib\")).gzipSync(Buffer.alloc(0)); }\n&|" "$f"
 	grep -qF "ShellGPT: dianggap kosong" "$f" || termux_error_exit "ShellGPT: tambalan generate-db.js gagal"'
 
+# libmpg123 <-> pulseaudio membentuk lingkaran dependensi (libmpg123 butuh pulseaudio saat build,
+# pulseaudio -> libsndfile -> libmpg123). Termux memecahnya dengan mengunduh libmpg123 versi lama
+# dari repo, yang tidak ada di repo ShellGPT. Bangun libmpg123 tanpa output pulseaudio supaya
+# lingkarannya hilang; openjdk-17, tool Java, dan qemu bergantung pada rantai ini.
+M=packages/libmpg123
+if [ -f "$M/build.sh" ]; then
+  sed -i -E '/^TERMUX_PKG_BUILD_DEPENDS=/{s/(^|[",[:space:]])pulseaudio(,[[:space:]]*)?/\1/; s/,[[:space:]]*"/"/; s/"[[:space:]]*,[[:space:]]*/"/}' "$M/build.sh"
+  if [ -f "$M/mpg123.subpackage.sh" ]; then
+    sed -i -E '/^TERMUX_SUBPKG_DEPENDS=/{s/(^|[",[:space:]])pulseaudio(,[[:space:]]*)?/\1/; s/,[[:space:]]*"/"/; s/"[[:space:]]*,[[:space:]]*/"/}' "$M/mpg123.subpackage.sh"
+  fi
+  if ! grep -q 'SHELLGPT: tanpa pulseaudio' "$M/build.sh"; then
+    printf '%s\n' '' '# SHELLGPT: tanpa pulseaudio (memutus lingkaran dependensi)' \
+      'TERMUX_PKG_EXTRA_CONFIGURE_ARGS+=" --with-audio=dummy --with-default-audio=dummy"' >> "$M/build.sh"
+  fi
+  if grep -E '^TERMUX_(PKG_BUILD|SUBPKG)_DEPENDS=.*pulseaudio' "$M"/build.sh "$M"/*.subpackage.sh 2>/dev/null; then
+    echo "Gagal melepas pulseaudio dari $M" >&2; exit 1
+  fi
+fi
+
 echo "Persiapan termux-packages selesai untuk $PKG -> $BASE"
