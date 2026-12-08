@@ -188,4 +188,15 @@ if [ -f "$M/build.sh" ]; then
   fi
 fi
 
+# File libtool (.la) di prefix builder menunjuk ke .la dependensi lain. Dependensi yang diunduh dari
+# repo tidak membawa .la (ada di subpaket -static, yang dipangkas dari repo ShellGPT), sehingga libtool
+# gagal: "libX11.la is not a valid libtool archive". Hapus .la di prefix sebelum configure tiap paket;
+# libtool tetap bisa menautkan lewat -l dan pkg-config.
+if [ -f build-package.sh ] && ! grep -q 'SHELLGPT: hapus .la' build-package.sh; then
+  [ "$(grep -c 'termux_run_base_and_multilib_build_step termux_step_configure$' build-package.sh)" = 1 ] || {
+    echo "Pola termux_step_configure di build-package.sh berubah" >&2; exit 1; }
+  sed -i 's|^\([[:space:]]*\)termux_run_base_and_multilib_build_step termux_step_configure$|\1find "$TERMUX_PREFIX/lib" -maxdepth 1 -name "*.la" -delete 2>/dev/null \|\| true # SHELLGPT: hapus .la\n&|' build-package.sh
+  grep -q 'SHELLGPT: hapus .la' build-package.sh || { echo "Tambalan .la gagal" >&2; exit 1; }
+fi
+
 echo "Persiapan termux-packages selesai untuk $PKG -> $BASE"

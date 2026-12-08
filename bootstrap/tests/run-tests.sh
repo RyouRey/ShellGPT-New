@@ -40,6 +40,7 @@ printf 'TERMUX_PKG_VERSION=1\n' > "$tp/packages/termux-keyring/build.sh"
 printf 'TERMUX_PKG_VERSION=1\n' > "$tp/packages/termux-tools/build.sh"
 printf 'TERMUX_PKG_VERSION=1\ntermux_step_pre_configure() {\n\t:\n}\n' > "$tp/packages/command-not-found/build.sh"
 printf 'TERMUX_PKG_VERSION=1\ntermux_step_post_make_install() {\n\techo "deb https://packages-cf.termux.dev/apt/termux-main/ stable main" > x\n}\n' > "$tp/packages/apt/build.sh"
+printf '#!/bin/bash\n\t\t# komentar\n\t\ttermux_run_base_and_multilib_build_step termux_step_configure\n' > "$tp/build-package.sh"
 mkdir -p "$tp/packages/libmpg123"
 printf 'TERMUX_PKG_VERSION=1\nTERMUX_PKG_BUILD_DEPENDS="pulseaudio"\n' > "$tp/packages/libmpg123/build.sh"
 printf 'TERMUX_SUBPKG_DEPENDS="libc++, pulseaudio"\n' > "$tp/packages/libmpg123/mpg123.subpackage.sh"
@@ -47,6 +48,8 @@ printf 'TERMUX_SUBPKG_DEPENDS="libc++, pulseaudio"\n' > "$tp/packages/libmpg123/
 ! grep -q pulseaudio "$tp/packages/libmpg123/mpg123.subpackage.sh" && grep -q '^TERMUX_SUBPKG_DEPENDS="libc++"$' "$tp/packages/libmpg123/mpg123.subpackage.sh" \
   && grep -q '^TERMUX_PKG_BUILD_DEPENDS=""$' "$tp/packages/libmpg123/build.sh" && grep -q 'with-audio=dummy' "$tp/packages/libmpg123/build.sh" \
   && pass "libmpg123 tanpa pulseaudio" || die "libmpg123: $(cat "$tp/packages/libmpg123/"*)"
+[ "$(grep -c 'SHELLGPT: hapus .la' "$tp/build-package.sh")" = 1 ] && grep -B1 'termux_step_configure$' "$tp/build-package.sh" | grep -q '\.la" -delete' \
+  && bash -n "$tp/build-package.sh" && pass "build-package.sh: .la dihapus sebelum configure" || die "tambalan .la: $(cat "$tp/build-package.sh")"
 grep -q "^TERMUX_REPO__PREFIX=\"/data/data/$PKG/files/usr\"" "$tp/scripts/properties.sh" && pass "properties.sh"
 [ "$(jq -r '.packages.url' "$tp/repo.json")" = "$BASE/termux-main" ] && pass "repo.json"
 grep -q "$BASE/termux-main/" "$tp/packages/apt/build.sh" && ! grep -q termux.dev "$tp/packages/apt/build.sh" && pass "URL apt diganti"
