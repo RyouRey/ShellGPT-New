@@ -42,7 +42,7 @@ internal val Muted = Color(0xFF9A9A9A)       // teks sekunder dan ikon nonaktif
 internal val Accent = Color(0xFF4FD1A5)      // aksi utama dan penanda aktif
 internal val OnAccent = Color(0xFF0E2A20)    // teks/ikon di atas Accent
 internal val Danger = Color(0xFFF28B82)      // error dan aksi berbahaya
-internal val GeminiBlue = Color(0xFF8AB4F8)  // label dan aksen Gemini di obrolan grup
+internal val GroqOrange = Color(0xFFF2895C)  // label dan aksen Groq di obrolan grup
 
 /** Radius sudut. */
 internal object Radius {

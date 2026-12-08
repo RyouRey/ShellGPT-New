@@ -96,9 +96,9 @@ private fun TopBar(state: ChatState, onMenu: () -> Unit, onNewChat: () -> Unit) 
         state.status != "Siap" && state.status.isNotBlank() -> state.status
         state.mode == ChatMode.SOLO -> model ?: "Belum ada model"
         else -> "${state.mode.label} · ${model ?: "ChatGPT"} + " + when {
-            !state.gemini.keySet -> "Gemini (belum diatur)"
-            state.gemini.online -> "Gemini"
-            else -> "Gemini offline"
+            !state.groq.keySet -> "Groq (belum diatur)"
+            state.groq.online -> "Groq"
+            else -> "Groq offline"
         }
     }
     Row(
@@ -189,7 +189,7 @@ private fun MessageItem(message: Message, waiting: Boolean) {
             }
         }
     } else if (message.isSystem) {
-        // Pemberitahuan sistem, seperti "Gemini offline" di grup WhatsApp.
+        // Pemberitahuan sistem, seperti "Groq offline" di grup WhatsApp.
         Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
             Text(
                 message.text, style = MaterialTheme.typography.labelMedium, color = Muted,
@@ -199,19 +199,19 @@ private fun MessageItem(message: Message, waiting: Boolean) {
     } else {
         val empty = message.text.isBlank() && message.tools.isEmpty() && message.error == null
         if (empty && !waiting) return
-        // Gelembung AI: kiri, permukaan gelap bergaris, sudut kiri bawah lebih tajam. Gemini bergaris biru.
-        val isGemini = message.speaker == Speaker.GEMINI
+        // Gelembung AI: kiri, permukaan gelap bergaris, sudut kiri bawah lebih tajam. Groq bergaris biru.
+        val isGroq = message.speaker == Speaker.GROQ
         val shape = RoundedCornerShape(Radius.md, Radius.md, Radius.md, Space.xs)
         Column(
             Modifier.padding(end = Space.xl).clip(shape).background(Field)
-                .border(1.dp, if (isGemini) GeminiBlue.copy(alpha = 0.45f) else Line, shape)
+                .border(1.dp, if (isGroq) GroqOrange.copy(alpha = 0.45f) else Line, shape)
                 .padding(horizontal = Space.lg, vertical = Space.md)
         ) {
             if (message.speaker != null) {
                 Text(
-                    if (isGemini) "Gemini" else "ChatGPT",
+                    if (isGroq) "Groq" else "ChatGPT",
                     style = MaterialTheme.typography.labelMedium,
-                    color = if (isGemini) GeminiBlue else Accent,
+                    color = if (isGroq) GroqOrange else Accent,
                     modifier = Modifier.padding(bottom = Space.xs)
                 )
             }
@@ -291,8 +291,8 @@ private fun InputBar(
                     if (draft.isEmpty()) Text(
                         when (state.mode) {
                             ChatMode.SOLO -> "Chat dengan ChatGPT"
-                            ChatMode.GROUP -> "Chat dengan ChatGPT dan Gemini"
-                            ChatMode.DEBATE -> "Topik diskusi ChatGPT dan Gemini"
+                            ChatMode.GROUP -> "Chat dengan ChatGPT dan Groq"
+                            ChatMode.DEBATE -> "Topik diskusi ChatGPT dan Groq"
                         },
                         style = MaterialTheme.typography.bodyLarge, color = Muted, maxLines = 1, overflow = TextOverflow.Ellipsis
                     )
@@ -330,7 +330,7 @@ private fun PlusMenu(state: ChatState, vm: ChatViewModel) {
                     if (selected) Icons.Rounded.CheckCircle else Icons.Rounded.RadioButtonUnchecked,
                     when (mode) {
                         ChatMode.SOLO -> "Solo: ChatGPT saja"
-                        ChatMode.GROUP -> "Grup: ChatGPT + Gemini"
+                        ChatMode.GROUP -> "Grup: ChatGPT + Groq"
                         ChatMode.DEBATE -> "Diskusi otomatis"
                     },
                     color = if (selected) Accent else TextMain

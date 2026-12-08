@@ -8,7 +8,7 @@ data class ToolUse(val plugin: String, val action: String, val error: String? = 
 /** Pengirim pesan AI dan pemberitahuan sistem di obrolan grup. */
 object Speaker {
     const val CHATGPT = "chatgpt"
-    const val GEMINI = "gemini"
+    const val GROQ = "groq"
     const val SYSTEM = "system"
 }
 

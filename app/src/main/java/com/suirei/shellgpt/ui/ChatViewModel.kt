@@ -14,9 +14,9 @@ import com.suirei.shellgpt.chat.Message
 import com.suirei.shellgpt.chat.Model
 import com.suirei.shellgpt.chat.ModelCache
 import com.suirei.shellgpt.chat.ChatMode
-import com.suirei.shellgpt.chat.GeminiClient
-import com.suirei.shellgpt.chat.GeminiLimitException
-import com.suirei.shellgpt.chat.GeminiStore
+import com.suirei.shellgpt.chat.GroqClient
+import com.suirei.shellgpt.chat.GroqLimitException
+import com.suirei.shellgpt.chat.GroqStore
 import com.suirei.shellgpt.chat.GroupTranscript
 import com.suirei.shellgpt.chat.InstalledPlugin
 import com.suirei.shellgpt.chat.Speaker
@@ -51,19 +51,19 @@ data class ChatState(
     val status: String = "Belum terhubung",
     val plugins: List<InstalledPlugin> = emptyList(),
     val mode: ChatMode = ChatMode.SOLO,
-    val gemini: GeminiState = GeminiState()
+    val groq: GroqState = GroqState()
 ) {
     val messages: List<Message>
         get() = conversations.firstOrNull { it.id == currentId }?.messages.orEmpty()
 }
 
-/** Status Gemini. [offlineUntil] > sekarang berarti kuota habis dan Gemini tidak ikut menjawab. */
-data class GeminiState(
+/** Status Groq. [offlineUntil] > sekarang berarti kuota habis dan Groq tidak ikut menjawab. */
+data class GroqState(
     val keySet: Boolean = false,
     val model: String = "",
     val models: List<Model> = emptyList(),
     val offlineUntil: Long = 0,
-    /** Pemberitahuan "Gemini offline" sudah ditampilkan untuk masa offline ini. */
+    /** Pemberitahuan "Groq offline" sudah ditampilkan untuk masa offline ini. */
     val notified: Boolean = false,
     val error: String? = null
 ) {
@@ -82,13 +82,13 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
     private val cache = ModelCache(application)
     private val chats = ChatStore(application)
     private val pluginStore = PluginStore(application)
-    private val geminiStore = GeminiStore(application)
+    private val groqStore = GroqStore(application)
     private var job: Job? = null
 
     private val _state = MutableStateFlow(
         ChatState(
-            models = cache.load(), selectedModel = cache.selected, mode = geminiStore.mode,
-            gemini = GeminiState(keySet = geminiStore.apiKey.isNotBlank(), model = geminiStore.model)
+            models = cache.load(), selectedModel = cache.selected, mode = groqStore.mode,
+            groq = GroqState(keySet = groqStore.apiKey.isNotBlank(), model = groqStore.model)
         )
     )
     val state = _state.asStateFlow()
@@ -137,27 +137,27 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
         updateConversation(id) { it + Message(fromUser = true, text = text) }
 
         val lower = text.lowercase()
-        val onlyGemini = "@gemini" in lower && "@chatgpt" !in lower
-        val onlyChatgpt = "@chatgpt" in lower && "@gemini" !in lower
+        val onlyGroq = "@groq" in lower && "@chatgpt" !in lower
+        val onlyChatgpt = "@chatgpt" in lower && "@groq" !in lower
 
         run("ChatGPT sedang menjawab...") {
             when (current.mode) {
                 ChatMode.SOLO -> chatgptTurn(id, current, labelled = false)
                 ChatMode.GROUP -> {
-                    if (!onlyGemini) chatgptTurn(id, current, labelled = true)
-                    if (!onlyChatgpt) geminiTurn(id, debate = false)
+                    if (!onlyGroq) chatgptTurn(id, current, labelled = true)
+                    if (!onlyChatgpt) groqTurn(id, debate = false)
                 }
                 ChatMode.DEBATE -> debate(id, current)
             }
         }
     }
 
-    /** Diskusi otomatis: ChatGPT dan Gemini bergantian, lalu ChatGPT menyimpulkan. */
+    /** Diskusi otomatis: ChatGPT dan Groq bergantian, lalu ChatGPT menyimpulkan. */
     private suspend fun debate(id: String, current: ChatState) {
         for (round in 1..DEBATE_ROUNDS) {
             val note = "[Diskusi putaran $round dari $DEBATE_ROUNDS.]"
             chatgptTurn(id, current, labelled = true, extra = Persona.DEBATE, nudge = if (round > 1) note else null)
-            if (!geminiTurn(id, debate = true)) break
+            if (!groqTurn(id, debate = true)) break
         }
         chatgptTurn(
             id, current, labelled = true,
@@ -233,43 +233,43 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     /**
-     * Satu jawaban Gemini. Mengembalikan false bila Gemini tidak ikut (tanpa key, offline, atau kuota habis).
-     * Saat kuota habis, pemberitahuan "Gemini offline" muncul sekali per masa offline, seperti di grup chat.
+     * Satu jawaban Groq. Mengembalikan false bila Groq tidak ikut (tanpa key, offline, atau kuota habis).
+     * Saat kuota habis, pemberitahuan "Groq offline" muncul sekali per masa offline, seperti di grup chat.
      */
-    private suspend fun geminiTurn(id: String, debate: Boolean): Boolean {
-        val g = _state.value.gemini
+    private suspend fun groqTurn(id: String, debate: Boolean): Boolean {
+        val g = _state.value.groq
         if (!g.keySet || g.model.isBlank()) {
             if (!g.notified) {
-                systemNotice(id, "Gemini belum diatur. Isi API key Gemini di menu samping.")
-                _state.update { it.copy(gemini = it.gemini.copy(notified = true)) }
+                systemNotice(id, "Groq belum diatur. Isi API key Groq di menu samping.")
+                _state.update { it.copy(groq = it.groq.copy(notified = true)) }
             }
             return false
         }
         if (!g.online) return false
 
-        _state.update { it.copy(status = "Gemini sedang menjawab...") }
+        _state.update { it.copy(status = "Groq sedang menjawab...") }
         val history = messagesOf(id)
-        val answer = Message(fromUser = false, text = "", speaker = Speaker.GEMINI)
+        val answer = Message(fromUser = false, text = "", speaker = Speaker.GROQ)
         updateConversation(id) { it + answer }
-        val turns = GroupTranscript.build(history, Speaker.GEMINI)
-            .map { (mine, t) -> GeminiClient.Turn(if (mine) "model" else "user", t) }
-            .dropWhile { it.role == "model" }
+        val turns = GroupTranscript.build(history, Speaker.GROQ)
+            .map { (mine, t) -> GroqClient.Turn(if (mine) "assistant" else "user", t) }
+            .dropWhile { it.role == "assistant" }
         return try {
-            GeminiClient(geminiStore.apiKey).stream(g.model, Persona.gemini(debate), turns) { delta ->
+            GroqClient(groqStore.apiKey).stream(g.model, Persona.groq(debate), turns) { delta ->
                 editMessage(id, answer.id) { it.copy(text = it.text + delta) }
             }
-            _state.update { it.copy(gemini = it.gemini.copy(notified = false, error = null)) }
+            _state.update { it.copy(groq = it.groq.copy(notified = false, error = null)) }
             true
         } catch (e: CancellationException) {
             throw e
-        } catch (e: GeminiLimitException) {
+        } catch (e: GroqLimitException) {
             removeMessage(id, answer.id)
-            val alreadyNotified = _state.value.gemini.notified
-            _state.update { it.copy(gemini = it.gemini.copy(offlineUntil = e.until, notified = true, error = e.message)) }
-            if (!alreadyNotified) systemNotice(id, "Gemini offline")
+            val alreadyNotified = _state.value.groq.notified
+            _state.update { it.copy(groq = it.groq.copy(offlineUntil = e.until, notified = true, error = e.message)) }
+            if (!alreadyNotified) systemNotice(id, "Groq offline")
             false
         } catch (e: Exception) {
-            editMessage(id, answer.id) { it.copy(error = e.message ?: "Gemini gagal menjawab") }
+            editMessage(id, answer.id) { it.copy(error = e.message ?: "Groq gagal menjawab") }
             false
         }
     }
@@ -283,54 +283,51 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
     private fun removeMessage(id: String, messageId: String) =
         updateConversation(id) { list -> list.filter { it.id != messageId } }
 
-    // ---- Mode dan Gemini ----
+    // ---- Mode dan Groq ----
 
     fun setMode(mode: ChatMode) {
         if (_state.value.busy) return
-        geminiStore.mode = mode
+        groqStore.mode = mode
         _state.update { it.copy(mode = mode) }
     }
 
-    /** Menyimpan API key lalu memuat daftar model Gemini untuk memastikan key berlaku. */
-    fun setGeminiKey(key: String) = run("Memeriksa API key Gemini...") {
-        geminiStore.apiKey = key
-        _state.update { it.copy(gemini = it.gemini.copy(keySet = key.isNotBlank(), error = null, offlineUntil = 0, notified = false)) }
-        fetchGeminiModels()
+    /** Menyimpan API key lalu memuat daftar model Groq untuk memastikan key berlaku. */
+    fun setGroqKey(key: String) = run("Memeriksa API key Groq...") {
+        groqStore.apiKey = key
+        _state.update { it.copy(groq = it.groq.copy(keySet = key.isNotBlank(), error = null, offlineUntil = 0, notified = false)) }
+        fetchGroqModels()
     }
 
-    fun loadGeminiModels() = run("Memuat model Gemini...") { fetchGeminiModels() }
+    fun loadGroqModels() = run("Memuat model Groq...") { fetchGroqModels() }
 
-    private suspend fun fetchGeminiModels() {
+    private suspend fun fetchGroqModels() {
         try {
-            val models = GeminiClient(geminiStore.apiKey).listModels()
-            // Bawaan: Flash biasa versi terbaru (gemini-X.Y-flash), yang punya kuota gratis paling longgar.
-            // Varian khusus (omni, lite, image, tts, live, preview) sering tanpa kuota gratis.
-            val plainFlash = Regex("""gemini-(\d+(?:\.\d+)?)-flash""")
-            val chosen = geminiStore.model.takeIf { m -> models.any { it.slug == m } }
-                ?: models.mapNotNull { m -> plainFlash.matchEntire(m.slug)?.let { it.groupValues[1].toDouble() to m.slug } }
-                    .maxByOrNull { it.first }?.second
-                ?: models.firstOrNull { "flash" in it.slug && listOf("omni", "lite", "image", "tts", "live", "preview").none { x -> x in it.slug } }?.slug
+            val models = GroqClient(groqStore.apiKey).listModels()
+            // Bawaan: model besar yang umum di Groq, lalu model pertama yang tersedia.
+            val preferred = listOf("openai/gpt-oss-120b", "llama-3.3-70b-versatile", "openai/gpt-oss-20b")
+            val chosen = groqStore.model.takeIf { m -> models.any { it.slug == m } }
+                ?: preferred.firstOrNull { p -> models.any { it.slug == p } }
                 ?: models.firstOrNull()?.slug.orEmpty()
-            geminiStore.model = chosen
-            _state.update { it.copy(gemini = it.gemini.copy(models = models, model = chosen, error = null)) }
+            groqStore.model = chosen
+            _state.update { it.copy(groq = it.groq.copy(models = models, model = chosen, error = null)) }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            _state.update { it.copy(gemini = it.gemini.copy(error = e.message)) }
+            _state.update { it.copy(groq = it.groq.copy(error = e.message)) }
             throw e
         }
     }
 
-    fun selectGeminiModel(slug: String) {
-        geminiStore.model = slug
-        _state.update { it.copy(gemini = it.gemini.copy(model = slug, offlineUntil = 0, notified = false)) }
+    fun selectGroqModel(slug: String) {
+        groqStore.model = slug
+        _state.update { it.copy(groq = it.groq.copy(model = slug, offlineUntil = 0, notified = false)) }
     }
 
-    fun removeGeminiKey() {
+    fun removeGroqKey() {
         if (_state.value.busy) return
-        geminiStore.apiKey = ""
-        geminiStore.model = ""
-        _state.update { it.copy(gemini = GeminiState()) }
+        groqStore.apiKey = ""
+        groqStore.model = ""
+        _state.update { it.copy(groq = GroqState()) }
     }
 
     // ---- Plugin ----
@@ -411,7 +408,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
         cache.clear()
         chats.clear()
         runCatching { pluginStore.clear() }
-        runCatching { geminiStore.clear() }
+        runCatching { groqStore.clear() }
         _state.value = ChatState(status = "Token lokal dan riwayat dihapus")
         viewModelScope.launch(Dispatchers.IO) { reloadPlugins() }
     }

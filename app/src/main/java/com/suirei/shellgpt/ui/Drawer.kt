@@ -163,7 +163,7 @@ private fun initials(state: ChatState): String =
 private fun SettingsCard(state: ChatState, vm: ChatViewModel) {
     var accountSheet by remember { mutableStateOf(false) }
     var modelSheet by remember { mutableStateOf(false) }
-    var geminiSheet by remember { mutableStateOf(false) }
+    var groqSheet by remember { mutableStateOf(false) }
     val shape = RoundedCornerShape(Radius.lg)
     val modelName = state.models.firstOrNull { it.slug == state.selectedModel }?.displayName ?: "Pilih model"
 
@@ -185,23 +185,23 @@ private fun SettingsCard(state: ChatState, vm: ChatViewModel) {
         HorizontalDivider(Modifier.padding(start = 60.dp), color = Line)
         CardRow(
             leading = {
-                Box(Modifier.size(28.dp).clip(CircleShape).background(GeminiBlue.copy(alpha = 0.16f)), contentAlignment = Alignment.Center) {
-                    Text("G", style = MaterialTheme.typography.labelLarge, color = GeminiBlue)
+                Box(Modifier.size(28.dp).clip(CircleShape).background(GroqOrange.copy(alpha = 0.16f)), contentAlignment = Alignment.Center) {
+                    Text("G", style = MaterialTheme.typography.labelLarge, color = GroqOrange)
                 }
             },
-            label = "Gemini",
+            label = "Groq",
             value = when {
-                !state.gemini.keySet -> "Belum diatur"
-                state.gemini.online -> state.gemini.models.firstOrNull { it.slug == state.gemini.model }?.displayName ?: state.gemini.model
+                !state.groq.keySet -> "Belum diatur"
+                state.groq.online -> state.groq.models.firstOrNull { it.slug == state.groq.model }?.displayName ?: state.groq.model
                 else -> "Offline (kuota habis)"
             },
-            onClick = { geminiSheet = true }
+            onClick = { groqSheet = true }
         )
     }
 
     if (accountSheet) AccountSheet(state, vm) { accountSheet = false }
     if (modelSheet) ModelSheet(state, vm) { modelSheet = false }
-    if (geminiSheet) GeminiSheet(state, vm) { geminiSheet = false }
+    if (groqSheet) GroqSheet(state, vm) { groqSheet = false }
 }
 
 @Composable
@@ -332,19 +332,19 @@ private fun ModelSheet(state: ChatState, vm: ChatViewModel, onDismiss: () -> Uni
     }
 }
 
-/** Pengaturan Gemini: API key gratis, model, dan status kuota. */
+/** Pengaturan Groq: API key gratis, model, dan status kuota. */
 @Composable
-private fun GeminiSheet(state: ChatState, vm: ChatViewModel, onDismiss: () -> Unit) {
-    val g = state.gemini
+private fun GroqSheet(state: ChatState, vm: ChatViewModel, onDismiss: () -> Unit) {
+    val g = state.groq
     var key by remember { mutableStateOf("") }
-    LaunchedEffect(g.keySet) { if (g.keySet && g.models.isEmpty() && !state.busy) vm.loadGeminiModels() }
+    LaunchedEffect(g.keySet) { if (g.keySet && g.models.isEmpty() && !state.busy) vm.loadGroqModels() }
 
     Sheet(onDismiss) {
         Column(Modifier.padding(horizontal = Space.xl)) {
-            Text("Gemini", style = MaterialTheme.typography.titleMedium, color = TextMain)
+            Text("Groq", style = MaterialTheme.typography.titleMedium, color = TextMain)
             Text(
-                "Dipakai di mode Grup dan Diskusi. Pakai API key gratis dari aistudio.google.com/apikey. " +
-                    "Di tier gratis, Google boleh memakai isi obrolan untuk meningkatkan produknya.",
+                "Dipakai di mode Grup dan Diskusi. Pakai API key gratis dari console.groq.com/keys. " +
+                    "Tier gratis dibatasi per menit dan per hari; jangan kirim data sensitif.",
                 style = MaterialTheme.typography.bodySmall, color = Muted, modifier = Modifier.padding(top = Space.xs)
             )
             Spacer(Modifier.height(Space.md))
@@ -354,7 +354,7 @@ private fun GeminiSheet(state: ChatState, vm: ChatViewModel, onDismiss: () -> Un
                     g.online -> "Online"
                     else -> "Offline sampai " + java.text.DateFormat.getTimeInstance(java.text.DateFormat.SHORT).format(java.util.Date(g.offlineUntil))
                 },
-                color = when { !g.keySet -> Muted; g.online -> GeminiBlue; else -> Danger }
+                color = when { !g.keySet -> Muted; g.online -> GroqOrange; else -> Danger }
             )
             g.error?.let {
                 Text(it, style = MaterialTheme.typography.bodySmall, color = Danger, modifier = Modifier.padding(top = Space.sm))
@@ -375,8 +375,8 @@ private fun GeminiSheet(state: ChatState, vm: ChatViewModel, onDismiss: () -> Un
             )
             Spacer(Modifier.height(Space.md))
             Row(horizontalArrangement = Arrangement.spacedBy(Space.sm)) {
-                PillButton("Simpan", { vm.setGeminiKey(key); key = "" }, enabled = key.isNotBlank() && !state.busy)
-                if (g.keySet) PillButton("Hapus key", { vm.removeGeminiKey() }, tone = Tone.Ghost, enabled = !state.busy)
+                PillButton("Simpan", { vm.setGroqKey(key); key = "" }, enabled = key.isNotBlank() && !state.busy)
+                if (g.keySet) PillButton("Hapus key", { vm.removeGroqKey() }, tone = Tone.Ghost, enabled = !state.busy)
             }
         }
 
@@ -390,16 +390,16 @@ private fun GeminiSheet(state: ChatState, vm: ChatViewModel, onDismiss: () -> Un
                     val selected = model.slug == g.model
                     Row(
                         Modifier.fillMaxWidth().clip(RoundedCornerShape(Radius.md))
-                            .background(if (selected) GeminiBlue.copy(alpha = 0.12f) else Color.Transparent)
-                            .clickable(enabled = !state.busy, role = Role.Button) { vm.selectGeminiModel(model.slug) }
+                            .background(if (selected) GroqOrange.copy(alpha = 0.12f) else Color.Transparent)
+                            .clickable(enabled = !state.busy, role = Role.Button) { vm.selectGroqModel(model.slug) }
                             .padding(horizontal = Space.md, vertical = Space.md),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Column(Modifier.weight(1f)) {
                             Text(model.displayName, style = MaterialTheme.typography.labelLarge, color = TextMain)
-                            Text(model.slug, style = MaterialTheme.typography.bodySmall, color = Muted, fontFamily = Mono)
+                            if (model.slug != model.displayName) Text(model.slug, style = MaterialTheme.typography.bodySmall, color = Muted, fontFamily = Mono)
                         }
-                        if (selected) Icon(Icons.Rounded.CheckCircle, "Dipilih", tint = GeminiBlue, modifier = Modifier.size(Size.icon))
+                        if (selected) Icon(Icons.Rounded.CheckCircle, "Dipilih", tint = GroqOrange, modifier = Modifier.size(Size.icon))
                     }
                 }
             }
