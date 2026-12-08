@@ -34,6 +34,9 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -208,10 +211,19 @@ private fun MessageItem(message: Message, waiting: Boolean) {
                 .padding(horizontal = Space.lg, vertical = Space.md)
         ) {
             if (message.speaker != null) {
+                // Nama pengirim, lalu tujuan pesan di mode Ngobrol (seperti balasan yang menyebut nama di grup chat).
+                val target = when (message.to) {
+                    Speaker.USER -> "kamu"
+                    Speaker.CHATGPT -> "ChatGPT"
+                    Speaker.GROQ -> "Groq"
+                    else -> null
+                }
                 Text(
-                    if (isGroq) "Groq" else "ChatGPT",
+                    buildAnnotatedString {
+                        withStyle(SpanStyle(color = if (isGroq) GroqOrange else Accent)) { append(if (isGroq) "Groq" else "ChatGPT") }
+                        if (target != null) withStyle(SpanStyle(color = Muted)) { append("  ↪ $target") }
+                    },
                     style = MaterialTheme.typography.labelMedium,
-                    color = if (isGroq) GroqOrange else Accent,
                     modifier = Modifier.padding(bottom = Space.xs)
                 )
             }

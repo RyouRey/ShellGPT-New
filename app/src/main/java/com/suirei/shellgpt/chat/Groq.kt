@@ -145,6 +145,14 @@ object GroupTranscript {
         else -> "ChatGPT"
     }
 
+    /** Nama tujuan untuk tanda [ke: ...]. */
+    fun target(to: String?, user: String): String = when (to) {
+        Speaker.USER -> user
+        Speaker.CHATGPT -> "ChatGPT"
+        Speaker.GROQ -> "Groq"
+        else -> "semua"
+    }
+
     /**
      * Pasangan (isSelf, teks). Pesan berurutan dari pihak yang sama digabung (giliran bergantian lebih rapi
      * untuk kedua model). Pesan pengguna diberi [user], biasanya nama depan akunnya.
@@ -155,9 +163,9 @@ object GroupTranscript {
             if (m.isSystem || m.text.isBlank()) continue
             val mine = !m.fromUser && m.aiName == self
             val text = when {
-                mine -> m.text
+                mine -> "[ke: ${target(m.to, user)}] ${m.text}"
                 m.fromUser -> "$user: ${m.text}"
-                else -> "${name(m.aiName)}: ${m.text}"
+                else -> "${name(m.aiName)} (ke ${target(m.to, user)}): ${m.text}"
             }
             val last = out.lastOrNull()
             if (last != null && last.first == mine) out[out.lastIndex] = mine to (last.second + "\n\n" + text)
@@ -167,26 +175,48 @@ object GroupTranscript {
     }
 }
 
-/** Menyaring balasan AI selama streaming: menahan [Persona.PASS] dan membuang nama sendiri di awal pesan. */
-class ReplyFilter {
+/**
+ * Menyaring balasan AI di mode Ngobrol selama streaming: membaca tanda tujuan `[ke: ...]` di awal,
+ * menahan [Persona.PASS], dan membuang nama sendiri di awal pesan.
+ */
+class ReplyFilter(private val user: String) {
     private val raw = StringBuilder()
-    private val namePrefix = Regex("""^\s*\**(ChatGPT|Groq)\**\s*:\s*""", RegexOption.IGNORE_CASE)
+    private val namePrefix = Regex("""^\s*\**(ChatGPT|Groq)\**\s*(\(ke [^)]*\))?\s*:\s*""", RegexOption.IGNORE_CASE)
+    private val tag = Regex("""^\s*\[\s*ke\s*:\s*([^\]]*)\]\s*""", RegexOption.IGNORE_CASE)
 
     fun add(delta: String) { raw.append(delta) }
 
-    private val cleaned: String get() = raw.toString().replaceFirst(namePrefix, "")
+    private val body: String get() = raw.toString().replaceFirst(namePrefix, "")
 
-    /** Teks yang boleh ditampilkan sekarang (kosong selama masih mungkin berupa [diam]). */
-    val visible: String
+    /** Masih menunggu tanda di awal selesai ditulis (belum ada "]"). */
+    private val pending: Boolean
         get() {
-            val t = cleaned.trim().lowercase()
-            return if (t.isEmpty() || Persona.PASS.startsWith(t) || isPass) "" else cleaned
+            val t = body.trimStart()
+            return t.isEmpty() || (t.startsWith("[") && ']' !in t)
         }
+
+    /** Tujuan pesan: [Speaker.USER], [Speaker.CHATGPT], [Speaker.GROQ], atau null (semua). */
+    val to: String?
+        get() {
+            val name = tag.find(body)?.groupValues?.get(1)?.trim()?.lowercase() ?: return null
+            return when {
+                name.isEmpty() || name.startsWith("semua") || name.startsWith("kalian") -> null
+                "chatgpt" in name || name == "gpt" -> Speaker.CHATGPT
+                "groq" in name -> Speaker.GROQ
+                else -> Speaker.USER
+            }
+        }
+
+    /** Isi pesan tanpa tanda. */
+    val text: String get() = body.replaceFirst(tag, "")
+
+    /** Teks yang boleh ditampilkan sekarang. */
+    val visible: String get() = if (pending || isPass) "" else text
 
     /** Peserta memilih diam (atau tidak menulis apa pun). */
     val isPass: Boolean
         get() {
-            val t = cleaned.trim().lowercase().trimEnd('.', '!')
+            val t = text.trim().lowercase().trimEnd('.', '!')
             return t.isEmpty() || t == Persona.PASS || t == "diam"
         }
 }
