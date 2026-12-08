@@ -84,6 +84,10 @@ class GeminiClient(private val apiKey: String) {
         val err = runCatching { JSONObject(body).optJSONObject("error") }.getOrNull()
         val status = err?.optString("status").orEmpty()
         val message = err?.optString("message")?.ifBlank { null } ?: "HTTP $code"
+        // "limit: 0" berarti model ini sama sekali tidak punya kuota gratis: bukan offline, tapi salah model.
+        if ((code == 429 || status == "RESOURCE_EXHAUSTED") && Regex("""limit:\s*0\b""").containsMatchIn(message)) {
+            return IllegalStateException("Model Gemini ini tidak punya kuota gratis. Pilih model Gemini lain di menu samping.")
+        }
         if (code == 429 || status == "RESOURCE_EXHAUSTED") {
             val details = err?.optJSONArray("details") ?: JSONArray()
             var retryMs = 60_000L

@@ -303,10 +303,13 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
     private suspend fun fetchGeminiModels() {
         try {
             val models = GeminiClient(geminiStore.apiKey).listModels()
-            // Bawaan: model Flash terbaru (kuota gratisnya paling longgar).
+            // Bawaan: Flash biasa versi terbaru (gemini-X.Y-flash), yang punya kuota gratis paling longgar.
+            // Varian khusus (omni, lite, image, tts, live, preview) sering tanpa kuota gratis.
+            val plainFlash = Regex("""gemini-(\d+(?:\.\d+)?)-flash""")
             val chosen = geminiStore.model.takeIf { m -> models.any { it.slug == m } }
-                ?: models.filter { "flash" in it.slug && "lite" !in it.slug && "image" !in it.slug && "tts" !in it.slug }
-                    .maxByOrNull { it.slug }?.slug
+                ?: models.mapNotNull { m -> plainFlash.matchEntire(m.slug)?.let { it.groupValues[1].toDouble() to m.slug } }
+                    .maxByOrNull { it.first }?.second
+                ?: models.firstOrNull { "flash" in it.slug && listOf("omni", "lite", "image", "tts", "live", "preview").none { x -> x in it.slug } }?.slug
                 ?: models.firstOrNull()?.slug.orEmpty()
             geminiStore.model = chosen
             _state.update { it.copy(gemini = it.gemini.copy(models = models, model = chosen, error = null)) }
