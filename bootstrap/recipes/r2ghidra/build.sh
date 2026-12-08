@@ -21,6 +21,10 @@ termux_step_post_get_source() {
 
 	printf '%s\n' $_PROCESSORS > ghidra-processors.txt.default
 
+	# Ada configure (acr) yang membutuhkan program r2 di mesin build; build-package.sh memilih configure
+	# sebelum meson. Hapus supaya resep memakai meson.build.
+	rm -f configure configure.acr
+
 	# sleighc hasil cross-compile tidak bisa dijalankan di mesin build; pakai sleighc versi host.
 	local f=subprojects/ghidra-native/scripts/compile_sleigh.py
 	sed -i 's|^import pathlib$|import os\nimport pathlib|' "$f"
