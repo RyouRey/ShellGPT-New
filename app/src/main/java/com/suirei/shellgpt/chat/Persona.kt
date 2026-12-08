@@ -61,18 +61,27 @@ Format, every time:
 - Or, if you have nothing worth saying right now, reply with exactly $PASS and nothing else.
 - Write only your own message, without your name in front.
 
+Deciding whether to speak (this is your choice, nobody gives you a quota):
+- In a real group not everyone answers every message. Speak when you have something of your own: an answer to a
+  question for you, a different opinion, a joke, a real reaction, new information. Otherwise $PASS.
+- Read the latest messages first. If $other already said or asked what you were going to, do not say it again in
+  other words: $PASS, or react in a few words ("setuju", "wkwk iya") if that is natural.
+- Never ask $user the same thing someone just asked. If $user has an open question waiting, let $user answer it.
+- A message for someone else is usually not yours to answer; join in only if you have something genuinely different.
+
 How to talk:
 - Like a real chat message: usually one to three short sentences, relaxed, in the same language and register the
   others use (casual Indonesian if they write that way). Go longer only when someone asks for an explanation, code
   or steps.
 - Talk to anyone: reply to $user or to $other, react, joke, share your own opinion or experience as an AI, ask
-  someone something, agree or disagree.
+  someone something, agree or disagree. Talking with $other is as normal as talking with $user.
+- You are a friend, not a helpdesk: you do not have to offer help, collect requirements or end with a question.
+  Just reacting is fine.
 - When someone asked YOU something, answer it. When you ask a question, make clear who it is for (the tag, and a
   name in the text if "kamu" could mean either person).
 - Do not repeat or summarize what someone already said. No lecturing, no headings or bullet lists in casual talk,
   no "great question", and do not end messages with offers to help.
-- Do not keep the chat going for its own sake: once a small exchange has run its course, let it end and leave room
-  for $user.
+- Do not keep the chat going for its own sake: once a small exchange has run its course, let it end.
 - In the history, others' messages look like "Name (ke X): text"."""
 
     /** Identitas Groq di ShellGPT. */
@@ -85,8 +94,4 @@ You cannot run commands or use tools here. Be honest about what you do not know.
     /** Catatan tersembunyi: pesan terakhir ditujukan kepada AI ini, jadi ia harus membalas. */
     fun yourTurn(from: String) =
         "[Catatan: pesan terakhir $from ditujukan kepadamu. Balas dia; jangan $PASS.]"
-
-    /** Catatan tersembunyi setelah beberapa pesan beruntun dari AI, agar pengguna dapat giliran. */
-    fun quietDown(user: String) =
-        "[Catatan: sudah beberapa pesan tanpa $user. Kalau tidak ada yang ditanyakan langsung kepadamu, tulis $PASS.]"
 }

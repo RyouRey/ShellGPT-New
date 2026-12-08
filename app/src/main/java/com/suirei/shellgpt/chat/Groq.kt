@@ -182,7 +182,7 @@ object GroupTranscript {
 class ReplyFilter(private val user: String) {
     private val raw = StringBuilder()
     private val namePrefix = Regex("""^\s*\**(ChatGPT|Groq)\**\s*(\(ke [^)]*\))?\s*:\s*""", RegexOption.IGNORE_CASE)
-    private val tag = Regex("""^\s*\[\s*ke\s*:\s*([^\]]*)\]\s*""", RegexOption.IGNORE_CASE)
+    private val tag = Regex("""^\s*\[\s*(?:ke|to|untuk)\s*:?\s*([^\]]*)\]\s*""", RegexOption.IGNORE_CASE)
 
     fun add(delta: String) { raw.append(delta) }
 

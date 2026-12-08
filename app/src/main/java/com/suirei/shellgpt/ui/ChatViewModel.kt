@@ -75,10 +75,11 @@ data class GroqState(
 class ChatViewModel(application: Application) : AndroidViewModel(application) {
     private companion object {
         const val MAX_TOOL_ROUNDS = 8
-        /** Paling banyak pesan AI beruntun setelah satu pesan pengguna di mode Ngobrol. */
-        const val MAX_CHAIN = 6
-        /** Setelah sekian pesan AI beruntun, keduanya diingatkan untuk memberi giliran pengguna. */
-        const val QUIET_AFTER = 4
+        /**
+         * Pengaman, bukan jatah: AI memilih sendiri kapan berhenti, tetapi bila keduanya saling membalas tanpa
+         * henti, rangkaian diputus di sini supaya kuota tidak habis.
+         */
+        const val SAFETY_CAP = 20
     }
 
     private val store = EncryptedSiwcTokenStore(application)
@@ -155,25 +156,22 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
         when (current.mode) {
             ChatMode.SOLO -> run("ChatGPT sedang menjawab...") { chatgptTurn(id, current, group = false) }
             ChatMode.GROUP -> {
-                val (first, only) = firstSpeaker(text)
-                run("Sedang mengetik...") { groupChat(id, current, first, only) }
+                val first = firstSpeaker(text)
+                run("Sedang mengetik...") { groupChat(id, current, first) }
             }
         }
     }
 
-    /**
-     * Yang disebut (groq atau chatgpt) menjawab duluan; kalau tidak ada, acak seperti obrolan biasa.
-     * Nilai kedua true bila hanya satu AI yang disebut: yang lain tidak wajib diberi kesempatan.
-     */
-    private fun firstSpeaker(text: String): Pair<String, Boolean> {
+    /** Yang disebut (groq atau chatgpt) menjawab duluan; kalau tidak ada, acak seperti obrolan biasa. */
+    private fun firstSpeaker(text: String): String {
         val lower = text.lowercase()
         val groq = "@groq" in lower || Regex("""\bgroq\b""").containsMatchIn(lower)
         val chatgpt = "@chatgpt" in lower || Regex("""\b(chatgpt|gpt)\b""").containsMatchIn(lower)
         return when {
-            !groqAvailable() -> Speaker.CHATGPT to false
-            groq && !chatgpt -> Speaker.GROQ to true
-            chatgpt && !groq -> Speaker.CHATGPT to true
-            else -> (if (Random.nextBoolean()) Speaker.CHATGPT else Speaker.GROQ) to false
+            !groqAvailable() -> Speaker.CHATGPT
+            groq && !chatgpt -> Speaker.GROQ
+            chatgpt && !groq -> Speaker.CHATGPT
+            else -> if (Random.nextBoolean()) Speaker.CHATGPT else Speaker.GROQ
         }
     }
 
@@ -183,27 +181,29 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
     private data class Said(val to: String?)
 
     /**
-     * Ngobrol bertiga. Setelah pesan pengguna, kedua AI mendapat kesempatan menanggapi (yang kedua boleh diam).
-     * Setelah itu giliran mengikuti tujuan pesan: pesan untuk AI lain wajib dibalas AI itu, pesan untuk semua
-     * boleh ditanggapi, dan pesan untuk pengguna menutup rangkaian supaya pengguna yang menjawab.
+     * Ngobrol bertiga tanpa jatah giliran: AI bergantian memilih sendiri mau bicara atau diam.
+     * Pesan untuk AI lain wajib dibalas AI itu. Rangkaian berhenti saat ada yang memilih diam setelah
+     * obrolan berjalan (atau keduanya diam), lalu giliran pengguna. Pengguna juga bisa menyela kapan saja.
      */
-    private suspend fun groupChat(id: String, current: ChatState, first: String, onlyFirst: Boolean) {
+    private suspend fun groupChat(id: String, current: ChatState, first: String) {
         val user = userName(current)
-        val heard = mutableSetOf<String>()
         var speaker = first
         var mustReply = false
         var spoke = 0
-        while (spoke < MAX_CHAIN) {
-            val from = GroupTranscript.name(other(speaker))
-            val nudge = when {
-                mustReply -> Persona.yourTurn(from)
-                spoke >= QUIET_AFTER -> Persona.quietDown(user)
-                else -> null
-            }
+        var passes = 0
+        while (spoke < SAFETY_CAP) {
+            val nudge = if (mustReply) Persona.yourTurn(GroupTranscript.name(other(speaker))) else null
             val said = if (speaker == Speaker.CHATGPT) chatgptTurn(id, current, group = true, nudge = nudge)
             else groqTurn(id, user, nudge)
-            heard += speaker
-            if (said != null) spoke++
+
+            if (said == null) {
+                passes++
+                // Yang lain baru saja bicara (atau sudah diam juga): tidak ada yang mau menambahkan, giliran pengguna.
+                if (spoke > 0 || passes >= 2) break
+            } else {
+                spoke++
+                passes = 0
+            }
 
             val next = other(speaker)
             if (next == Speaker.GROQ && !groqAvailable()) {
@@ -211,17 +211,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
                 if (!_state.value.groq.keySet) groqTurn(id, user)
                 break
             }
-            val nextHasNotSpoken = next !in heard && !onlyFirst
             mustReply = said?.to == next
-            val keepGoing = when {
-                said == null -> nextHasNotSpoken
-                said.to == next -> true
-                said.to == null -> true   // untuk semua: yang lain boleh menanggapi atau diam
-                else -> nextHasNotSpoken  // untuk pengguna: yang lain boleh ikut menanggapi pesan pengguna
-            }
-            if (!keepGoing) break
-            // Diam setelah pesan untuk semua menutup rangkaian.
-            if (said == null && next in heard) break
             speaker = next
         }
     }
