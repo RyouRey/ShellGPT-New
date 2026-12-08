@@ -28,6 +28,13 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.Animatable
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.SolidColor
@@ -116,22 +123,50 @@ private fun TopBar(state: ChatState, onMenu: () -> Unit, onNewChat: () -> Unit) 
             else -> "Groq offline"
         }
     }
-    Row(
-        Modifier.fillMaxWidth().padding(horizontal = Space.md, vertical = Space.sm),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        IconCircleButton(Icons.Rounded.Menu, "Menu", onMenu, tone = Tone.Ghost)
-        Column(Modifier.weight(1f).padding(horizontal = Space.sm), horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(stringResource(R.string.app_name), style = MaterialTheme.typography.titleMedium, color = TextMain)
-            Text(
-                subtitle, style = MaterialTheme.typography.bodySmall,
-                color = if (state.busy) Accent else Muted, maxLines = 1, overflow = TextOverflow.Ellipsis
-            )
+    val canNew = state.connected && !state.busy && state.messages.isNotEmpty()
+    val subtitleColor = if (state.busy) Accent else Muted
+    when {
+        // iOS: bilah navigasi tembus pandang, judul kecil di tengah, tombol biru tanpa latar, garis tipis di bawah.
+        IsIos -> Column(Modifier.fillMaxWidth().background(Bg.copy(alpha = 0.94f))) {
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = Space.xs, vertical = Space.xs),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                IconCircleButton(Icons.Rounded.Menu, "Menu", onMenu, tone = Tone.Ghost)
+                Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(
+                        stringResource(R.string.app_name),
+                        style = MaterialTheme.typography.titleMedium.copy(fontSize = 17.sp), color = TextMain
+                    )
+                    Text(subtitle, style = MaterialTheme.typography.labelSmall, color = subtitleColor, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+                IconCircleButton(Icons.Rounded.EditNote, "Obrolan baru", onNewChat, tone = Tone.Ghost, enabled = canNew)
+            }
+            HorizontalDivider(thickness = 0.5.dp, color = Line)
         }
-        IconCircleButton(
-            Icons.Rounded.EditNote, "Obrolan baru", onNewChat, tone = Tone.Ghost,
-            enabled = state.connected && !state.busy && state.messages.isNotEmpty()
-        )
+        // Expressive: judul besar rata kiri yang tebal, tombol tonal.
+        IsExpressive -> Row(
+            Modifier.fillMaxWidth().padding(horizontal = Space.md, vertical = Space.md),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            IconCircleButton(Icons.Rounded.Menu, "Menu", onMenu, tone = Tone.Neutral)
+            Column(Modifier.weight(1f).padding(horizontal = Space.md)) {
+                Text(stringResource(R.string.app_name), style = MaterialTheme.typography.titleLarge, color = TextMain)
+                Text(subtitle, style = MaterialTheme.typography.bodySmall, color = subtitleColor, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            IconCircleButton(Icons.Rounded.EditNote, "Obrolan baru", onNewChat, tone = Tone.Neutral, enabled = canNew)
+        }
+        else -> Row(
+            Modifier.fillMaxWidth().padding(horizontal = Space.md, vertical = Space.sm),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            IconCircleButton(Icons.Rounded.Menu, "Menu", onMenu, tone = Tone.Ghost)
+            Column(Modifier.weight(1f).padding(horizontal = Space.sm), horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(stringResource(R.string.app_name), style = MaterialTheme.typography.titleMedium, color = TextMain)
+                Text(subtitle, style = MaterialTheme.typography.bodySmall, color = subtitleColor, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            IconCircleButton(Icons.Rounded.EditNote, "Obrolan baru", onNewChat, tone = Tone.Ghost, enabled = canNew)
+        }
     }
 }
 
@@ -180,94 +215,166 @@ private fun greeting(name: String): String {
     return if (first.isBlank() || name == "Akun ChatGPT") "Ada apa nih?" else "Ada apa nih, $first?"
 }
 
+/** Kunci pengirim untuk mengelompokkan pesan beruntun dari pihak yang sama. */
+private fun senderKey(m: Message): String = when {
+    m.fromUser -> "user"
+    m.isSystem -> "system-${m.id}"
+    else -> m.aiName
+}
+
 @Composable
 private fun MessageList(state: ChatState) {
     val list = rememberLazyListState()
-    LaunchedEffect(state.messages.size, state.messages.lastOrNull()?.text) {
-        list.scrollToItem(state.messages.lastIndex, Int.MAX_VALUE)
+    val messages = state.messages
+    LaunchedEffect(messages.size, messages.lastOrNull()?.text) {
+        list.scrollToItem(messages.lastIndex, Int.MAX_VALUE)
     }
     LazyColumn(
         state = list,
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(horizontal = Space.lg, vertical = Space.sm),
-        verticalArrangement = Arrangement.spacedBy(Space.xl)
+        contentPadding = PaddingValues(horizontal = if (IsIos) Space.md else Space.lg, vertical = Space.sm)
     ) {
-        items(state.messages, key = { it.id }) { message ->
-            MessageItem(message, waiting = state.busy && message.id == state.messages.last().id)
+        itemsIndexed(messages, key = { _, m -> m.id }) { i, message ->
+            val joinsAbove = i > 0 && senderKey(messages[i - 1]) == senderKey(message)
+            val joinsBelow = i < messages.lastIndex && senderKey(messages[i + 1]) == senderKey(message)
+            // Jarak antarpesan: bawaan selalu lega; Expressive dan iOS merapatkan pesan beruntun dari pengirim yang sama.
+            val gap = when {
+                i == 0 -> 0.dp
+                IsIos -> if (joinsAbove) 2.dp else Space.md
+                IsExpressive -> if (joinsAbove) 3.dp else Space.lg
+                else -> Space.xl
+            }
+            val appear = if (IsExpressive) Modifier.animateItem(
+                fadeInSpec = spring(stiffness = Spring.StiffnessMediumLow),
+                placementSpec = spring(dampingRatio = 0.7f, stiffness = Spring.StiffnessMediumLow)
+            ) else Modifier
+            Box(appear.padding(top = gap)) {
+                MessageItem(
+                    message,
+                    waiting = state.busy && message.id == messages.last().id,
+                    joinsAbove = joinsAbove,
+                    joinsBelow = joinsBelow,
+                    isNew = i == messages.lastIndex
+                )
+            }
         }
     }
 }
 
+/** Expressive: pesan baru muncul dengan pegas (membesar dari 85%). */
 @Composable
-private fun MessageItem(message: Message, waiting: Boolean) {
+private fun Modifier.springIn(enabled: Boolean): Modifier {
+    if (!enabled) return this
+    val scale = remember { Animatable(0.85f) }
+    LaunchedEffect(Unit) { scale.animateTo(1f, spring(dampingRatio = 0.55f, stiffness = Spring.StiffnessMediumLow)) }
+    return this.graphicsLayer { scaleX = scale.value; scaleY = scale.value }
+}
+
+@Composable
+private fun MessageItem(message: Message, waiting: Boolean, joinsAbove: Boolean, joinsBelow: Boolean, isNew: Boolean) {
+    val pop = IsExpressive && isNew
     if (message.fromUser) {
-        // Gelembung pengguna: kanan, warna aksen tipis, sudut kanan bawah lebih tajam.
+        // Gelembung pengguna di kanan. Bentuknya mengikuti tema: bawaan bersudut tajam di kanan bawah,
+        // Expressive menyambung dengan pesan beruntun, iOS berekor seperti iMessage.
+        val shape = when {
+            IsIos -> TailBubbleShape(Radius.md, tailRight = true, tail = !joinsBelow)
+            IsExpressive -> groupedBubbleShape(Radius.md, rightSide = true, joinsAbove, joinsBelow)
+            else -> RoundedCornerShape(Radius.md, Radius.md, Space.xs, Radius.md)
+        }
         Box(Modifier.fillMaxWidth().padding(start = 48.dp), contentAlignment = Alignment.CenterEnd) {
             SelectionContainer {
                 Text(
                     message.text, style = MaterialTheme.typography.bodyLarge, color = OnUserBubble,
                     modifier = Modifier
-                        .clip(RoundedCornerShape(Radius.md, Radius.md, Space.xs, Radius.md))
+                        .springIn(pop)
+                        .clip(shape)
                         .background(UserBubble)
-                        .padding(horizontal = Space.lg, vertical = Space.md)
+                        .padding(
+                            start = if (IsIos) Space.md + 2.dp else Space.lg,
+                            end = if (IsIos) Space.md + 2.dp + TailWidth else Space.lg,
+                            top = if (IsIos) Space.sm else Space.md,
+                            bottom = if (IsIos) Space.sm else Space.md
+                        )
                 )
             }
         }
     } else if (message.isSystem) {
-        // Pemberitahuan sistem, seperti "Groq offline" di grup WhatsApp.
+        // Pemberitahuan sistem, seperti "Groq offline" di grup WhatsApp. iOS: teks kecil tanpa kapsul.
         Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
             Text(
                 message.text, style = MaterialTheme.typography.labelMedium, color = Muted,
-                modifier = Modifier.clip(CircleShape).background(Field).padding(horizontal = Space.md, vertical = Space.xs + 2.dp)
+                modifier = if (IsIos) Modifier.padding(vertical = Space.xs)
+                else Modifier.clip(CircleShape).background(Field).padding(horizontal = Space.md, vertical = Space.xs + 2.dp)
             )
         }
     } else {
         val empty = message.text.isBlank() && message.tools.isEmpty() && message.error == null
         if (empty && !waiting) return
-        // Gelembung AI: kiri, permukaan gelap bergaris, sudut kiri bawah lebih tajam. Groq bergaris biru.
         val isGroq = message.speaker == Speaker.GROQ
-        val shape = RoundedCornerShape(Radius.md, Radius.md, Radius.md, Space.xs)
-        Column(
-            Modifier.padding(end = Space.xl).clip(shape).background(AiBubble)
-                .border(
-                    1.dp,
-                    when {
-                        isGroq -> GroqOrange.copy(alpha = 0.45f)
-                        AiBorder -> Line
-                        else -> androidx.compose.ui.graphics.Color.Transparent
-                    },
-                    shape
-                )
-                .padding(horizontal = Space.lg, vertical = Space.md)
-        ) {
-            if (message.speaker != null) {
-                // Nama pengirim, lalu tujuan pesan di mode Ngobrol (seperti balasan yang menyebut nama di grup chat).
-                val target = when (message.to) {
-                    Speaker.USER -> "kamu"
-                    Speaker.CHATGPT -> "ChatGPT"
-                    Speaker.GROQ -> "Groq"
-                    else -> null
-                }
+        val nameColor = if (isGroq) GroqOrange else Accent
+        val target = when (message.to) {
+            Speaker.USER -> "kamu"
+            Speaker.CHATGPT -> "ChatGPT"
+            Speaker.GROQ -> "Groq"
+            else -> null
+        }
+        val label = buildAnnotatedString {
+            withStyle(SpanStyle(color = nameColor)) { append(if (isGroq) "Groq" else "ChatGPT") }
+            if (target != null) withStyle(SpanStyle(color = Muted)) { append("  ↪ $target") }
+        }
+        val shape = when {
+            IsIos -> TailBubbleShape(Radius.md, tailRight = false, tail = !joinsBelow)
+            IsExpressive -> groupedBubbleShape(Radius.md, rightSide = false, joinsAbove, joinsBelow)
+            else -> RoundedCornerShape(Radius.md, Radius.md, Radius.md, Space.xs)
+        }
+        Column(Modifier.springIn(pop)) {
+            // iOS: nama pengirim kecil di atas gelembung, sekali per rangkaian (seperti grup iMessage).
+            if (IsIos && message.speaker != null && !joinsAbove) {
                 Text(
-                    buildAnnotatedString {
-                        withStyle(SpanStyle(color = if (isGroq) GroqOrange else Accent)) { append(if (isGroq) "Groq" else "ChatGPT") }
-                        if (target != null) withStyle(SpanStyle(color = Muted)) { append("  ↪ $target") }
-                    },
-                    style = MaterialTheme.typography.labelMedium,
-                    modifier = Modifier.padding(bottom = Space.xs)
+                    label, style = MaterialTheme.typography.labelSmall,
+                    modifier = Modifier.padding(start = TailWidth + Space.md, bottom = 2.dp)
                 )
             }
-            if (message.tools.isNotEmpty()) {
-                Column(
-                    Modifier.padding(bottom = if (message.text.isNotBlank()) Space.sm else 0.dp),
-                    verticalArrangement = Arrangement.spacedBy(Space.xs)
-                ) {
-                    message.tools.forEach { ToolNote(it) }
+            Column(
+                Modifier.padding(end = Space.xl).clip(shape).background(AiBubble)
+                    .border(
+                        1.dp,
+                        when {
+                            IsIos -> androidx.compose.ui.graphics.Color.Transparent
+                            isGroq -> GroqOrange.copy(alpha = if (IsExpressive) 0.35f else 0.45f)
+                            AiBorder -> Line
+                            else -> androidx.compose.ui.graphics.Color.Transparent
+                        },
+                        shape
+                    )
+                    .padding(
+                        start = if (IsIos) Space.md + 2.dp + TailWidth else Space.lg,
+                        end = if (IsIos) Space.md + 2.dp else Space.lg,
+                        top = if (IsIos) Space.sm else Space.md,
+                        bottom = if (IsIos) Space.sm else Space.md
+                    )
+            ) {
+                // Bawaan dan Expressive: nama di dalam gelembung. Expressive: nama sebagai kapsul tonal, sekali per rangkaian.
+                if (!IsIos && message.speaker != null && !(IsExpressive && joinsAbove)) {
+                    Text(
+                        label, style = MaterialTheme.typography.labelMedium,
+                        modifier = if (IsExpressive) Modifier.padding(bottom = Space.sm).clip(CircleShape)
+                            .background(nameColor.copy(alpha = 0.14f)).padding(horizontal = Space.sm, vertical = 2.dp)
+                        else Modifier.padding(bottom = Space.xs)
+                    )
                 }
+                if (message.tools.isNotEmpty()) {
+                    Column(
+                        Modifier.padding(bottom = if (message.text.isNotBlank()) Space.sm else 0.dp),
+                        verticalArrangement = Arrangement.spacedBy(Space.xs)
+                    ) {
+                        message.tools.forEach { ToolNote(it) }
+                    }
+                }
+                if (message.text.isBlank() && waiting) TypingDots()
+                if (message.text.isNotBlank()) MarkdownView(message.text)
+                message.error?.let { ErrorNote(it) }
             }
-            if (message.text.isBlank() && waiting) TypingDots()
-            if (message.text.isNotBlank()) MarkdownView(message.text)
-            message.error?.let { ErrorNote(it) }
         }
     }
 }
@@ -314,43 +421,92 @@ private fun InputBar(
     onSend: () -> Unit,
     vm: ChatViewModel
 ) {
+    val placeholder = when (state.mode) {
+        ChatMode.SOLO -> "Chat dengan ChatGPT"
+        ChatMode.GROUP -> "Ngobrol bareng ChatGPT dan Groq"
+    }
+    // Di obrolan grup pengguna boleh menyela saat AI masih mengetik, seperti di grup chat.
+    val canInterrupt = state.mode == ChatMode.GROUP && draft.isNotBlank()
+    val stop = state.busy && !canInterrupt
+    val canSend = draft.isNotBlank() && state.selectedModel.isNotBlank()
+
+    @Composable
+    fun TextInput(modifier: Modifier, padding: PaddingValues) = BasicTextField(
+        value = draft,
+        onValueChange = onDraft,
+        textStyle = MaterialTheme.typography.bodyLarge.copy(color = TextMain),
+        cursorBrush = SolidColor(Accent),
+        maxLines = 6,
+        modifier = modifier.padding(padding),
+        decorationBox = { inner ->
+            Box {
+                if (draft.isEmpty()) Text(
+                    placeholder, style = MaterialTheme.typography.bodyLarge, color = Muted,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis
+                )
+                inner()
+            }
+        }
+    )
+
+    if (IsIos) {
+        // iOS: seperti iMessage. Tombol + abu di kiri, kolom teks kapsul bergaris tipis, tombol kirim biru kecil
+        // di dalam kolom (muncul saat ada teks).
+        Column(Modifier.fillMaxWidth().background(Bg.copy(alpha = 0.94f))) {
+            HorizontalDivider(thickness = 0.5.dp, color = Line)
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = Space.sm, vertical = Space.sm),
+                verticalAlignment = Alignment.Bottom
+            ) {
+                PlusMenu(state, vm)
+                Spacer(Modifier.width(Space.sm))
+                val capsule = RoundedCornerShape(20.dp)
+                Row(
+                    Modifier.weight(1f).heightIn(min = Size.button).clip(capsule).background(Bg)
+                        .border(1.dp, Line, capsule).padding(start = Space.md, end = 4.dp),
+                    verticalAlignment = Alignment.Bottom
+                ) {
+                    TextInput(Modifier.weight(1f), PaddingValues(vertical = 9.dp))
+                    when {
+                        stop -> IosRoundButton(Icons.Rounded.Stop, "Hentikan", vm::stop, filled = false)
+                        canSend -> IosRoundButton(Icons.Rounded.ArrowUpward, "Kirim", onSend, filled = true)
+                    }
+                }
+            }
+        }
+        return
+    }
+
     val shape = RoundedCornerShape(Radius.lg + 4.dp)
     Row(
-        Modifier.padding(horizontal = Space.md, vertical = Space.sm).fillMaxWidth().clip(shape)
-            .background(Field).border(1.dp, Line, shape).padding(Space.xs + 2.dp),
+        Modifier.padding(horizontal = Space.md, vertical = Space.sm).fillMaxWidth()
+            // Expressive: toolbar mengambang dengan bayangan, tanpa garis.
+            .then(if (IsExpressive) Modifier.shadow(6.dp, shape) else Modifier)
+            .clip(shape).background(Field)
+            .then(if (IsExpressive) Modifier else Modifier.border(1.dp, Line, shape))
+            .padding(Space.xs + 2.dp),
         verticalAlignment = Alignment.Bottom
     ) {
         PlusMenu(state, vm)
-        BasicTextField(
-            value = draft,
-            onValueChange = onDraft,
-            textStyle = MaterialTheme.typography.bodyLarge.copy(color = TextMain),
-            cursorBrush = SolidColor(Accent),
-            maxLines = 6,
-            modifier = Modifier.weight(1f).padding(horizontal = Space.md, vertical = 10.dp),
-            decorationBox = { inner ->
-                Box {
-                    if (draft.isEmpty()) Text(
-                        when (state.mode) {
-                            ChatMode.SOLO -> "Chat dengan ChatGPT"
-                            ChatMode.GROUP -> "Ngobrol bareng ChatGPT dan Groq"
-                        },
-                        style = MaterialTheme.typography.bodyLarge, color = Muted, maxLines = 1, overflow = TextOverflow.Ellipsis
-                    )
-                    inner()
-                }
-            }
-        )
-        // Di mode Ngobrol pengguna boleh menyela saat AI masih mengetik, seperti di grup chat.
-        val canInterrupt = state.mode == ChatMode.GROUP && draft.isNotBlank()
-        if (state.busy && !canInterrupt) {
+        TextInput(Modifier.weight(1f), PaddingValues(horizontal = Space.md, vertical = 10.dp))
+        if (stop) {
             IconCircleButton(Icons.Rounded.Stop, "Hentikan", vm::stop, tone = Tone.Neutral)
         } else {
-            IconCircleButton(
-                Icons.Rounded.ArrowUpward, "Kirim", onSend, tone = Tone.Primary,
-                enabled = draft.isNotBlank() && state.selectedModel.isNotBlank()
-            )
+            IconCircleButton(Icons.Rounded.ArrowUpward, "Kirim", onSend, tone = Tone.Primary, enabled = canSend)
         }
+    }
+}
+
+/** Tombol bulat kecil di dalam kolom teks iOS. */
+@Composable
+private fun IosRoundButton(icon: androidx.compose.ui.graphics.vector.ImageVector, description: String, onClick: () -> Unit, filled: Boolean) {
+    Box(
+        Modifier.padding(bottom = 4.dp).size(32.dp).clip(CircleShape)
+            .background(if (filled) Accent else Chip)
+            .tap(onClick = onClick),
+        contentAlignment = Alignment.Center
+    ) {
+        Icon(icon, description, tint = if (filled) OnAccent else TextMain, modifier = Modifier.size(18.dp))
     }
 }
 

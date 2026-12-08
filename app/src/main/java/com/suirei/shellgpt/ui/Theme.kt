@@ -23,6 +23,17 @@ import android.content.Context
 import android.content.SharedPreferences
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.ui.Alignment
+import kotlin.math.roundToInt
+import androidx.compose.material3.SwitchDefaults
+import androidx.compose.material3.SwitchColors
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
@@ -227,6 +238,10 @@ fun ShellGptTheme(content: @Composable () -> Unit) {
     MaterialTheme(colorScheme = colors, typography = look.typography, content = content)
 }
 
+/** Gaya aktif, untuk komponen yang bentuk atau perilakunya berbeda per tema. */
+internal val IsIos: Boolean get() = Looks.style == UiStyle.IOS
+internal val IsExpressive: Boolean get() = Looks.style == UiStyle.EXPRESSIVE
+
 /** Gaya tombol. */
 internal enum class Tone { Primary, Neutral, Ghost }
 
@@ -240,10 +255,57 @@ private fun Tone.container(enabled: Boolean) = when {
 private fun Tone.content(enabled: Boolean) = when {
     !enabled -> Muted
     this == Tone.Primary -> OnAccent
+    // iOS: tombol netral dan polos memakai warna aksen (biru), seperti tombol sistem iOS.
+    IsIos -> Accent
     else -> TextMain
 }
 
-/** Tombol bulat berikon, satu ukuran di seluruh aplikasi. */
+/**
+ * Klik sesuai tema. Bawaan dan Expressive: efek riak Material. iOS: tanpa riak, elemen meredup saat
+ * ditekan lalu kembali perlahan, seperti tombol UIKit.
+ */
+@Composable
+internal fun Modifier.tap(
+    enabled: Boolean = true,
+    role: Role = Role.Button,
+    source: MutableInteractionSource? = null,
+    onClick: () -> Unit
+): Modifier {
+    val interaction = source ?: remember { MutableInteractionSource() }
+    return if (IsIos) {
+        val pressed by interaction.collectIsPressedAsState()
+        val dim by animateFloatAsState(
+            if (pressed) 0.35f else 1f, tween(if (pressed) 60 else 260), label = "iosPress"
+        )
+        this.graphicsLayer { alpha = dim }
+            .clickable(interactionSource = interaction, indication = null, enabled = enabled, role = role, onClick = onClick)
+    } else {
+        this.clickable(
+            interactionSource = interaction, indication = LocalIndication.current,
+            enabled = enabled, role = role, onClick = onClick
+        )
+    }
+}
+
+/**
+ * Expressive: saat ditekan, tombol mengecil dengan pegas dan sudutnya berubah bentuk (shape morphing).
+ * Mengembalikan skala dan persen sudut.
+ */
+@Composable
+private fun expressiveMorph(source: MutableInteractionSource, restPercent: Float, pressedPercent: Float, pressedScale: Float): Pair<Float, Int> {
+    val pressed by source.collectIsPressedAsState()
+    val corner by animateFloatAsState(
+        if (pressed) pressedPercent else restPercent,
+        spring(dampingRatio = 0.5f, stiffness = Spring.StiffnessMedium), label = "morph"
+    )
+    val scale by animateFloatAsState(
+        if (pressed) pressedScale else 1f,
+        spring(dampingRatio = 0.45f, stiffness = Spring.StiffnessMedium), label = "squish"
+    )
+    return scale to corner.roundToInt().coerceIn(0, 50)
+}
+
+/** Tombol bulat berikon, satu ukuran per tema. */
 @Composable
 internal fun IconCircleButton(
     icon: ImageVector,
@@ -252,16 +314,24 @@ internal fun IconCircleButton(
     tone: Tone = Tone.Neutral,
     enabled: Boolean = true,
 ) {
+    val source = remember { MutableInteractionSource() }
+    val (scale, corner) = if (IsExpressive) {
+        // Tombol utama berbentuk kotak membulat lalu membulat penuh saat ditekan; yang lain sebaliknya.
+        if (tone == Tone.Primary) expressiveMorph(source, 32f, 50f, 0.88f) else expressiveMorph(source, 50f, 30f, 0.88f)
+    } else 1f to 50
+    val shape = RoundedCornerShape(percent = corner)
     Box(
-        Modifier.size(Size.button).clip(CircleShape).background(tone.container(enabled))
-            .clickable(enabled = enabled, role = Role.Button, onClick = onClick),
+        Modifier.size(Size.button)
+            .graphicsLayer { scaleX = scale; scaleY = scale }
+            .clip(shape).background(tone.container(enabled))
+            .tap(enabled = enabled, source = source, onClick = onClick),
         contentAlignment = Alignment.Center
     ) {
         Icon(icon, description, tint = tone.content(enabled), modifier = Modifier.size(Size.icon))
     }
 }
 
-/** Tombol berlabel berbentuk kapsul. */
+/** Tombol berlabel. Bawaan: kapsul. Expressive: lebih tinggi dan berubah bentuk saat ditekan. iOS: kotak membulat. */
 @Composable
 internal fun PillButton(
     text: String,
@@ -272,10 +342,20 @@ internal fun PillButton(
     modifier: Modifier = Modifier,
     horizontalPadding: Dp = Space.xl,
 ) {
+    val source = remember { MutableInteractionSource() }
+    val (scale, corner) = if (IsExpressive) expressiveMorph(source, 50f, 24f, 0.95f) else 1f to 50
+    val shape = if (IsIos) RoundedCornerShape(12.dp) else RoundedCornerShape(percent = corner)
+    val height = when {
+        IsExpressive -> 56.dp
+        IsIos -> 50.dp
+        else -> Size.button + 4.dp
+    }
     Row(
-        modifier.height(Size.button + 4.dp).clip(CircleShape).background(tone.container(enabled))
-            .then(if (tone == Tone.Ghost) Modifier.border(1.dp, Line, CircleShape) else Modifier)
-            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
+        modifier.height(height)
+            .graphicsLayer { scaleX = scale; scaleY = scale }
+            .clip(shape).background(tone.container(enabled))
+            .then(if (tone == Tone.Ghost && !IsIos) Modifier.border(1.dp, Line, shape) else Modifier)
+            .tap(enabled = enabled, source = source, onClick = onClick)
             .padding(horizontal = horizontalPadding),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.Center
@@ -284,8 +364,27 @@ internal fun PillButton(
             Icon(icon, null, tint = tone.content(enabled), modifier = Modifier.size(Size.iconSmall))
             Spacer(Modifier.width(Space.sm))
         }
-        Text(text, style = MaterialTheme.typography.labelLarge, color = tone.content(enabled), maxLines = 1)
+        Text(
+            text, style = MaterialTheme.typography.labelLarge.copy(
+                fontWeight = if (IsExpressive || IsIos) FontWeight.SemiBold else FontWeight.Medium
+            ),
+            color = tone.content(enabled), maxLines = 1
+        )
     }
+}
+
+/** Warna sakelar per tema. iOS: hijau sistem dengan jempol putih, tanpa garis. */
+@Composable
+internal fun appSwitchColors(): SwitchColors = if (IsIos) {
+    SwitchDefaults.colors(
+        checkedThumbColor = Color.White, checkedTrackColor = Color(0xFF30D158), checkedBorderColor = Color.Transparent,
+        uncheckedThumbColor = Color.White, uncheckedTrackColor = Color(0xFF39393D), uncheckedBorderColor = Color.Transparent
+    )
+} else {
+    SwitchDefaults.colors(
+        checkedThumbColor = OnAccent, checkedTrackColor = Accent,
+        uncheckedThumbColor = Muted, uncheckedTrackColor = Chip, uncheckedBorderColor = Line
+    )
 }
 
 /** Logo aplikasi ">_" dalam lingkaran. */
@@ -316,21 +415,51 @@ internal fun Tag(text: String, color: Color = Muted) {
     )
 }
 
-/** Tiga titik beranimasi: AI sedang menyusun jawaban. */
+/**
+ * Tanda AI sedang mengetik. Bawaan: tiga titik memudar. Expressive: indikator yang berputar dan berubah
+ * bentuk (seperti LoadingIndicator M3 Expressive). iOS: tiga titik abu yang memantul seperti iMessage.
+ */
 @Composable
 internal fun TypingDots() {
     val t = androidx.compose.animation.core.rememberInfiniteTransition(label = "typing")
+    if (IsExpressive) {
+        val turn = t.animateFloat(
+            0f, 360f, label = "turn",
+            animationSpec = androidx.compose.animation.core.infiniteRepeatable(
+                androidx.compose.animation.core.tween(1600, easing = androidx.compose.animation.core.LinearEasing)
+            )
+        )
+        val morph = t.animateFloat(
+            50f, 22f, label = "shape",
+            animationSpec = androidx.compose.animation.core.infiniteRepeatable(
+                androidx.compose.animation.core.tween(650, easing = androidx.compose.animation.core.FastOutSlowInEasing),
+                androidx.compose.animation.core.RepeatMode.Reverse
+            )
+        )
+        Box(
+            Modifier.padding(vertical = Space.xs).size(24.dp)
+                .graphicsLayer { rotationZ = turn.value; val k = 0.85f + (50f - morph.value) / 28f * 0.15f; scaleX = k; scaleY = k }
+                .clip(RoundedCornerShape(percent = morph.value.roundToInt().coerceIn(0, 50)))
+                .background(Accent)
+        )
+        return
+    }
     val phase = t.animateFloat(
         initialValue = 0f, targetValue = 3f, label = "phase",
         animationSpec = androidx.compose.animation.core.infiniteRepeatable(
-            androidx.compose.animation.core.tween(1200, easing = androidx.compose.animation.core.LinearEasing)
+            androidx.compose.animation.core.tween(if (IsIos) 1050 else 1200, easing = androidx.compose.animation.core.LinearEasing)
         )
     )
     Row(horizontalArrangement = Arrangement.spacedBy(5.dp), modifier = Modifier.padding(vertical = Space.sm)) {
         repeat(3) { i ->
             val d = ((phase.value - i + 3f) % 3f)
             val a = if (d < 1f) 1f - d * 0.6f else 0.4f
-            Box(Modifier.size(7.dp).alpha(a).clip(CircleShape).background(Muted))
+            val lift = if (IsIos && d < 1f) kotlin.math.sin(d * Math.PI).toFloat() * -4f else 0f
+            Box(
+                Modifier.size(if (IsIos) 8.dp else 7.dp)
+                    .graphicsLayer { translationY = lift * density }
+                    .alpha(a).clip(CircleShape).background(Muted)
+            )
         }
     }
 }

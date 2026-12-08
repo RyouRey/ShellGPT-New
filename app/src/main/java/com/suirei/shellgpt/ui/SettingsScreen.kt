@@ -109,7 +109,7 @@ private fun ThemeOption(style: UiStyle, selected: Boolean, onClick: () -> Unit) 
     Row(
         Modifier.fillMaxWidth().clip(shape).background(Field)
             .border(if (selected) 2.dp else 1.dp, if (selected) Accent else Line, shape)
-            .clickable(role = Role.RadioButton, onClick = onClick)
+            .tap(role = Role.RadioButton, onClick = onClick)
             .padding(Space.md),
         verticalAlignment = Alignment.CenterVertically
     ) {

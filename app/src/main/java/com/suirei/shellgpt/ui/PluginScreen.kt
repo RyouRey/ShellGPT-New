@@ -89,8 +89,8 @@ fun PluginScreen(state: ChatState, vm: ChatViewModel, onBack: () -> Unit) {
 private fun PluginCard(p: InstalledPlugin, onToggle: (Boolean) -> Unit, onOpen: () -> Unit) {
     val shape = RoundedCornerShape(Radius.lg)
     Row(
-        Modifier.fillMaxWidth().clip(shape).background(Field).border(1.dp, Line, shape)
-            .clickable(role = Role.Button, onClick = onOpen).padding(Space.lg),
+        Modifier.fillMaxWidth().clip(shape).background(Field).then(if (AiBorder) Modifier.border(1.dp, Line, shape) else Modifier)
+            .tap(onClick = onOpen).padding(Space.lg),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Box(
@@ -115,10 +115,7 @@ private fun PluginCard(p: InstalledPlugin, onToggle: (Boolean) -> Unit, onOpen: 
         Spacer(Modifier.width(Space.sm))
         Switch(
             checked = p.enabled, onCheckedChange = onToggle,
-            colors = SwitchDefaults.colors(
-                checkedThumbColor = OnAccent, checkedTrackColor = Accent,
-                uncheckedThumbColor = Muted, uncheckedTrackColor = Chip, uncheckedBorderColor = Line
-            )
+            colors = appSwitchColors()
         )
     }
 }
@@ -208,7 +205,7 @@ private fun PluginDetailSheet(p: InstalledPlugin, vm: ChatViewModel, onDismiss: 
                 Text(
                     "Lihat petunjuk (${plugin.skill.lines().size} baris)",
                     style = MaterialTheme.typography.labelLarge, color = Accent,
-                    modifier = Modifier.clickable(role = Role.Button) { showSkill = true }.padding(vertical = Space.xs)
+                    modifier = Modifier.tap { showSkill = true }.padding(vertical = Space.xs)
                 )
             }
         }

@@ -64,12 +64,21 @@ fun Drawer(
             item {
                 Spacer(Modifier.height(Space.md))
                 // Pustaka, Proyek, dan Terminal belum punya fungsi di branch main-test.
-                NavRow(Icons.AutoMirrored.Rounded.LibraryBooks, "Pustaka") {}
-                NavRow(Icons.Rounded.Folder, "Proyek") {}
-                NavRow(Icons.Rounded.Terminal, "Terminal") {}
-                NavRow(Icons.Rounded.Extension, "Plugin", onClick = onOpenPlugins)
-                NavRow(Icons.Rounded.Settings, "Pengaturan", onClick = onOpenSettings)
-                HorizontalDivider(Modifier.padding(vertical = Space.md), color = Line)
+                // iOS: baris dikelompokkan dalam kartu dengan ikon berlatar warna dan panah, seperti aplikasi Pengaturan.
+                val rows: @Composable () -> Unit = {
+                    NavRow(Icons.AutoMirrored.Rounded.LibraryBooks, "Pustaka", Color(0xFFFF9F0A)) {}
+                    NavRow(Icons.Rounded.Folder, "Proyek", Color(0xFF0A84FF), divider = true) {}
+                    NavRow(Icons.Rounded.Terminal, "Terminal", Color(0xFF636366), divider = true) {}
+                    NavRow(Icons.Rounded.Extension, "Plugin", Color(0xFFBF5AF2), divider = true, onClick = onOpenPlugins)
+                    NavRow(Icons.Rounded.Settings, "Pengaturan", Color(0xFF8E8E93), divider = true, onClick = onOpenSettings)
+                }
+                if (IsIos) {
+                    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(Radius.lg)).background(Field)) { rows() }
+                    Spacer(Modifier.height(Space.md))
+                } else {
+                    rows()
+                    HorizontalDivider(Modifier.padding(vertical = Space.md), color = Line)
+                }
             }
             if (groups.isEmpty()) {
                 item {
@@ -148,39 +157,81 @@ private fun SectionLabel(text: String) {
     )
 }
 
-/** Baris menu: ikon + label, tinggi seragam. */
+/**
+ * Baris menu: ikon + label, tinggi seragam. Bawaan: ikon polos. Expressive: ikon dalam lingkaran tonal,
+ * baris berbentuk kapsul saat ditekan. iOS: ikon putih di atas petak berwarna, panah di kanan, garis pemisah.
+ */
 @Composable
-private fun NavRow(icon: ImageVector, label: String, onClick: () -> Unit) {
+private fun NavRow(icon: ImageVector, label: String, tile: Color, divider: Boolean = false, onClick: () -> Unit) {
+    if (IsIos) {
+        Column {
+            if (divider) HorizontalDivider(Modifier.padding(start = 56.dp), thickness = 0.5.dp, color = Line)
+            Row(
+                Modifier.fillMaxWidth().height(Size.row - 6.dp).tap(onClick = onClick).padding(horizontal = Space.md),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(Modifier.size(29.dp).clip(RoundedCornerShape(7.dp)).background(tile), contentAlignment = Alignment.Center) {
+                    Icon(icon, null, tint = Color.White, modifier = Modifier.size(18.dp))
+                }
+                Spacer(Modifier.width(Space.md + 2.dp))
+                Text(label, style = MaterialTheme.typography.bodyLarge, color = TextMain, modifier = Modifier.weight(1f))
+                Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = Muted, modifier = Modifier.size(Size.icon))
+            }
+        }
+        return
+    }
     Row(
-        Modifier.fillMaxWidth().height(Size.row - 4.dp).clip(RoundedCornerShape(Radius.sm))
-            .clickable(role = Role.Button, onClick = onClick).padding(horizontal = Space.md),
+        Modifier.fillMaxWidth().height(Size.row - 4.dp)
+            .clip(if (IsExpressive) CircleShape else RoundedCornerShape(Radius.sm))
+            .tap(onClick = onClick).padding(horizontal = if (IsExpressive) Space.sm else Space.md),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Icon(icon, null, tint = TextMain, modifier = Modifier.size(Size.icon))
-        Spacer(Modifier.width(Space.lg))
+        if (IsExpressive) {
+            Box(Modifier.size(36.dp).clip(CircleShape).background(Chip), contentAlignment = Alignment.Center) {
+                Icon(icon, null, tint = Accent, modifier = Modifier.size(Size.iconSmall + 2.dp))
+            }
+            Spacer(Modifier.width(Space.md))
+        } else {
+            Icon(icon, null, tint = TextMain, modifier = Modifier.size(Size.icon))
+            Spacer(Modifier.width(Space.lg))
+        }
         Text(label, style = MaterialTheme.typography.labelLarge, color = TextMain)
     }
 }
 
 @Composable
 private fun ChatRow(c: Conversation, selected: Boolean, enabled: Boolean, onDelete: () -> Unit, onClick: () -> Unit) {
+    // Obrolan terpilih: bawaan dan iOS memakai latar abu; Expressive memakai kapsul tonal (warna primer).
+    val shape = if (IsExpressive) CircleShape else RoundedCornerShape(Radius.sm)
+    val selectedBg = when {
+        IsExpressive -> UserBubble
+        IsIos -> Chip
+        else -> Field
+    }
     Row(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(Radius.sm))
-            .background(if (selected) Field else Color.Transparent)
-            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
+        Modifier.fillMaxWidth().clip(shape)
+            .background(if (selected) selectedBg else Color.Transparent)
+            .tap(enabled = enabled, onClick = onClick)
             .padding(start = Space.md),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Text(
             c.title.ifBlank { "Obrolan" },
             style = MaterialTheme.typography.bodyMedium,
-            color = if (selected) TextMain else TextMain.copy(alpha = 0.82f),
+            color = when {
+                selected && IsExpressive -> OnUserBubble
+                selected -> TextMain
+                else -> TextMain.copy(alpha = 0.82f)
+            },
             maxLines = 1, overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f).padding(vertical = Space.md)
         )
         // Hapus dari riwayat (dengan konfirmasi).
         IconButton(onClick = onDelete, enabled = enabled) {
-            Icon(Icons.Rounded.DeleteOutline, "Hapus obrolan", tint = Muted, modifier = Modifier.size(Size.iconSmall))
+            Icon(
+                Icons.Rounded.DeleteOutline, "Hapus obrolan",
+                tint = if (IsIos) Danger else Muted, modifier = Modifier.size(Size.iconSmall)
+            )
         }
     }
 }
@@ -215,7 +266,10 @@ private fun SettingsCard(state: ChatState, vm: ChatViewModel) {
     val shape = RoundedCornerShape(Radius.lg)
     val modelName = state.models.firstOrNull { it.slug == state.selectedModel }?.displayName ?: "Pilih model"
 
-    Column(Modifier.fillMaxWidth().clip(shape).background(Field).border(1.dp, Line, shape)) {
+    Column(
+        Modifier.fillMaxWidth().clip(shape).background(Field)
+            .then(if (AiBorder) Modifier.border(1.dp, Line, shape) else Modifier)
+    ) {
         CardRow(
             leading = { Avatar(initials(state), 28) },
             label = "Akun",
@@ -262,7 +316,7 @@ private fun CardRow(
 ) {
     Row(
         Modifier.fillMaxWidth().height(Size.row + 4.dp)
-            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
+            .tap(enabled = enabled, onClick = onClick)
             .padding(horizontal = Space.lg),
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -357,7 +411,7 @@ private fun ModelSheet(state: ChatState, vm: ChatViewModel, onDismiss: () -> Uni
                 Row(
                     Modifier.fillMaxWidth().clip(RoundedCornerShape(Radius.md))
                         .background(if (selected) Accent.copy(alpha = 0.12f) else Color.Transparent)
-                        .clickable(enabled = !state.busy, role = Role.Button) { vm.selectModel(model.slug); onDismiss() }
+                        .tap(enabled = !state.busy) { vm.selectModel(model.slug); onDismiss() }
                         .padding(horizontal = Space.md, vertical = Space.md),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -439,7 +493,7 @@ private fun GroqSheet(state: ChatState, vm: ChatViewModel, onDismiss: () -> Unit
                     Row(
                         Modifier.fillMaxWidth().clip(RoundedCornerShape(Radius.md))
                             .background(if (selected) GroqOrange.copy(alpha = 0.12f) else Color.Transparent)
-                            .clickable(enabled = !state.busy, role = Role.Button) { vm.selectGroqModel(model.slug) }
+                            .tap(enabled = !state.busy) { vm.selectGroqModel(model.slug) }
                             .padding(horizontal = Space.md, vertical = Space.md),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
@@ -459,7 +513,7 @@ private fun GroqSheet(state: ChatState, vm: ChatViewModel, onDismiss: () -> Unit
 private fun SheetRow(icon: ImageVector, label: String, color: Color, enabled: Boolean, onClick: () -> Unit) {
     Row(
         Modifier.fillMaxWidth().padding(horizontal = Space.md).height(Size.row).clip(RoundedCornerShape(Radius.sm))
-            .clickable(enabled = enabled, role = Role.Button, onClick = onClick).padding(horizontal = Space.md),
+            .tap(enabled = enabled, onClick = onClick).padding(horizontal = Space.md),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Icon(icon, null, tint = color, modifier = Modifier.size(Size.icon))
